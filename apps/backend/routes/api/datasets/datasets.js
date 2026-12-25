@@ -17,6 +17,9 @@ const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const datasetService = require('../../../services/dataset-export-service');
+const {
+    createHerbKnowledgeExportStream, collectStream,
+} = require('../../../services/streaming-dataset-exporter');
 const { authenticateProvider } = require('../../../middleware/auth-middleware');
 const { normalizeRole, CANONICAL_ROLES } = require('../../../shared/canonical-rbac');
 const { auditLogger, AuditCategory, AuditSeverity, ResourceType } = require('../../../middleware/audit-logger');
@@ -122,8 +125,13 @@ function exportDoor(action, produce) {
             return answerNoOrganization(res);
         }
         try {
-            const { resourceId, format, filename, contentType, body, audit } = await produce(req, scope);
+            const produced = await produce(req, scope);
+            const { resourceId, format, filename, contentType, audit } = produced;
             const { keyFingerprint, manifestSha256, ...counts } = audit;
+            let body = produced.body;
+            if (produced.openStream) {
+                body = await collectStream(await Promise.resolve(produced.openStream()));
+            }
             await stampExport(req, action, resourceId, {
                 format, ...counts, sha256: sha256Sri(body),
                 ...(manifestSha256 ? { manifestSha256: sriOf(manifestSha256) } : {}),
@@ -131,6 +139,12 @@ function exportDoor(action, produce) {
             });
             res.setHeader('Content-Type', contentType);
             res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            if (produced.openStream) {
+                res.status(200);
+                const outbound = await Promise.resolve(produced.openStream());
+                outbound.pipe(res);
+                return undefined;
+            }
             return res.status(200).send(body);
         } catch (error) {
             return sendError(res, error, 'Failed to export dataset');
@@ -149,6 +163,30 @@ router.get('/bundle', noStore, authenticateProvider, requireAdmin, exportDoor('D
     return {
         resourceId: 'bundle', format: 'zip', filename: `gacp-research-dataset-${day}.zip`, contentType: 'application/zip', body: zip,
         audit: { rows, manifestSha256, keyFingerprint: manifest.pseudonymKeyFingerprint },
+    };
+}));
+
+/**
+ * GET /api/datasets/herb-knowledge/export?format=csv|jsonl
+ * Verified herbal knowledge only (CITED + SSRU_VERIFIED). Declared before
+ * /:domain/export so the catalogued research domains stay unchanged.
+ */
+router.get('/herb-knowledge/export', noStore, authenticateProvider, requireAdmin, exportDoor('DATASET_HERB_KNOWLEDGE_EXPORTED', async (req) => {
+    const format = formatOf(req);
+    if (format !== 'csv' && format !== 'jsonl') {
+        throw Object.assign(new Error('format must be csv or jsonl'), { statusCode: 400, code: 'INVALID_FORMAT' });
+    }
+    const herbCode = req.query.herbCode ? String(req.query.herbCode) : null;
+    const openStream = () => createHerbKnowledgeExportStream({ format, herbCode });
+    const preview = await collectStream(openStream());
+    const rows = preview.toString('utf8').split('\n').filter((line, index) => line && !(format === 'csv' && index === 0)).length;
+    return {
+        resourceId: 'herb-knowledge',
+        format,
+        filename: `gacp-dataset-herb-knowledge.${format === 'jsonl' ? 'jsonl' : 'csv'}`,
+        contentType: textType(format),
+        openStream,
+        audit: { rows, keyFingerprint: crypto.createHash('sha256').update('herb-knowledge').digest('hex').slice(0, 16) },
     };
 }));
 

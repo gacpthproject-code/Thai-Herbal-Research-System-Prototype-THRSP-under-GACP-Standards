@@ -20,7 +20,11 @@
  */
 
 const crypto = require('crypto');
+const { Readable } = require('stream');
 const { prisma } = require('./prisma-database');
+const {
+    createStreamingExporter, collectStream, PAGE_SIZE: STREAM_PAGE_SIZE,
+} = require('./streaming-dataset-exporter');
 const { withDeletedRows } = require('./soft-delete-context');
 const { tryGetSecret } = require('../config/secrets');
 const logger = require('../shared/logger');
@@ -354,11 +358,8 @@ function publishedGeography(records) {
 
 const GEOGRAPHY = new Set([PUBLISH.REGION, PUBLISH.PROVINCE]);
 
-async function publishedRows(domain, scope, pseudonym, pageSize) {
-    const where = { ...domain.where, ...(scope || {}) };
-    const records = await readAll(domain.model, where, selectFor(domain.fields), pageSize);
-    const geography = domain.fields.some(f => GEOGRAPHY.has(f.publish)) ? publishedGeography(records) : null;
-    const publishers = {
+function publishersFor(pseudonym, geography) {
+    return {
         [PUBLISH.PSEUDONYM]: (v) => pseudonym(v),
         [PUBLISH.ROUTE_TEMPLATE]: (v, f) => routeTemplateOf(v, f.values),
         [PUBLISH.BANGKOK_DATE]: (v) => bangkokDate(v),
@@ -367,15 +368,62 @@ async function publishedRows(domain, scope, pseudonym, pageSize) {
         [PUBLISH.REGION]: (v, f, record) => geography.get(record.responseId).region,
         [PUBLISH.PROVINCE]: (v, f, record) => redactFreeText(geography.get(record.responseId).province),
     };
-    return records.map((record) => {
-        const row = {};
-        for (const field of domain.fields) {
-            const value = valueAt(record, field);
-            const publish = publishers[field.publish];
-            row[field.field] = publish ? publish(value, field, record) : (value instanceof Date ? value.toISOString() : value);
-        }
-        return row;
+}
+
+function publishRecord(domain, record, publishers) {
+    const row = {};
+    for (const field of domain.fields) {
+        const value = valueAt(record, field);
+        const publish = publishers[field.publish];
+        row[field.field] = publish ? publish(value, field, record) : (value instanceof Date ? value.toISOString() : value);
+    }
+    return row;
+}
+
+async function publishedRows(domain, scope, pseudonym, pageSize) {
+    const where = { ...domain.where, ...(scope || {}) };
+    const records = await readAll(domain.model, where, selectFor(domain.fields), pageSize);
+    const geography = domain.fields.some(f => GEOGRAPHY.has(f.publish)) ? publishedGeography(records) : null;
+    const publishers = publishersFor(pseudonym, geography);
+    return records.map((record) => publishRecord(domain, record, publishers));
+}
+
+function domainNeedsFullSnapshot(domain) {
+    return domain.fields.some(f => GEOGRAPHY.has(f.publish));
+}
+
+/**
+ * Stream one domain row-by-row. Geography domains still need the full
+ * snapshot for small-cell suppression, so they fall back to a single
+ * buffered render wrapped as a Readable.
+ */
+async function openDomainExportStream(domainKey, format, { scope = null, pageSize = PAGE_SIZE, at = new Date() } = {}) {
+    const domain = findDomain(domainKey);
+    assertFormat(format);
+    const refusal = basisRefusal(domain, at);
+    if (refusal) { throw refusal; }
+    const { pseudonym, fingerprint } = currentKey();
+    if (domainNeedsFullSnapshot(domain)) {
+        const rows = await publishedRows(domain, scope, pseudonym, pageSize);
+        const body = render(domain.fields, rows, format);
+        return {
+            stream: Readable.from([body]),
+            rows: rows.length,
+            keyFingerprint: fingerprint,
+            fields: domain.fields,
+        };
+    }
+    const publishers = publishersFor(pseudonym, null);
+    const stream = createStreamingExporter({
+        model: domain.model,
+        where: { ...domain.where, ...(scope || {}) },
+        select: selectFor(domain.fields),
+        fields: domain.fields.map(f => f.field),
+        format,
+        pageSize: pageSize || STREAM_PAGE_SIZE,
+        mapRow: (record) => publishRecord(domain, record, publishers),
     });
+    return { stream, rows: null, keyFingerprint: fingerprint, fields: domain.fields };
 }
 
 /**
@@ -465,6 +513,13 @@ async function exportDomain(domainKey, format, { scope = null, pageSize = PAGE_S
     const refusal = basisRefusal(domain, at);
     if (refusal) { throw refusal; }
     const { pseudonym, fingerprint } = currentKey();
+    if (!domainNeedsFullSnapshot(domain)) {
+        const opened = await openDomainExportStream(domainKey, format, { scope, pageSize, at });
+        const body = (await collectStream(opened.stream)).toString('utf8');
+        const rows = typeof opened.stream.rowCount === 'function' ? opened.stream.rowCount() : 0;
+        logger.info(`[Dataset] export ${domain.key}: ${rows} rows as ${format}`);
+        return { body, rows, keyFingerprint: fingerprint };
+    }
     const rows = await publishedRows(domain, scope, pseudonym, pageSize);
     logger.info(`[Dataset] export ${domain.key}: ${rows.length} rows as ${format}`);
     return { body: render(domain.fields, rows, format), rows: rows.length, keyFingerprint: fingerprint };
@@ -693,6 +748,7 @@ module.exports = {
     routeTemplateOf,
     listDomains,
     exportDomain,
+    openDomainExportStream,
     exportList,
     exportBundle,
     generateDataDictionaryMarkdown,

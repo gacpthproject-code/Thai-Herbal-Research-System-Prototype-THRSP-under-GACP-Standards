@@ -8,8 +8,12 @@
 
 const { createLogger } = require('../shared/logger');
 const { readStorageProvider, VALID_STORAGE_PROVIDERS } = require('./storage-provider');
-const { assertAuthLookupHmacReady } = require('../services/auth/identity-lookup-columns');
+const { assertAuthLookupHmacReady, isPlaceholderSecret } = require('../services/auth/identity-lookup-columns');
 const { assertPortalJwtSecrets, isWeakJwtSecret } = require('./jwt-security');
+
+function isWeakDeployedSecret(secret) {
+  return isWeakJwtSecret(secret) || isPlaceholderSecret(secret);
+}
 const logger = createLogger('env-validator');
 
 const PRODUCTION_REQUIRED = [
@@ -158,6 +162,22 @@ function validateEnvironment(nodeEnv = process.env.NODE_ENV || 'development') {
     } catch (error) {
       result.isValid = false;
       result.errors.push(error.message);
+    }
+
+    const encryptionKey = process.env.ENCRYPTION_KEY;
+    if (encryptionKey && isWeakDeployedSecret(encryptionKey)) {
+      result.isValid = false;
+      result.errors.push(
+        'CRITICAL: ENCRYPTION_KEY is weak, a placeholder, or shorter than 32 bytes.',
+      );
+    }
+
+    const lookupHmacKey = process.env.AUTH_LOOKUP_HMAC_KEY;
+    if (lookupHmacKey && isWeakDeployedSecret(lookupHmacKey)) {
+      result.isValid = false;
+      result.errors.push(
+        'CRITICAL: AUTH_LOOKUP_HMAC_KEY is weak, a placeholder, or shorter than 32 bytes.',
+      );
     }
   }
 
