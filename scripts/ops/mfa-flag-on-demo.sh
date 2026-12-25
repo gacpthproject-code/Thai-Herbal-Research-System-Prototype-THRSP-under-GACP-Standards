@@ -19,7 +19,7 @@ rc=0
 s2fa_on_host_stdin "MODE=$MODE STAMP='${2:-}' NOTE='$NOTE' bash -s" <<'REMOTE' || rc=$?
 set -euo pipefail
 cd /opt/gacp-platform
-DC=(docker compose --env-file .env.demo -f docker-compose.production.yml -f docker-compose.demo.yml)
+DC=(docker compose --env-file .env.demo -f docker-compose.prod.yml -f docker-compose.demo.yml)
 IMAGE=$(docker inspect -f '{{.Config.Image}}' gacp-backend-demo)
 TAG=${IMAGE##*:}
 [ -n "$TAG" ] && [ "$IMAGE" = "ghcr.io/jonmaxmore/gacp-backend:$TAG" ] || { echo "cannot read the demo backend image tag - stop"; exit 2; }

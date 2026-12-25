@@ -46,7 +46,7 @@
 set -Eeuo pipefail
 
 PROJECT_DIR="${PROJECT_DIR:-/opt/gacp-platform}"
-COMPOSE_PROD="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_PROD="${COMPOSE_FILE:-docker-compose.prod.yml}"
 COMPOSE_BG="${COMPOSE_BG_FILE:-docker-compose.bluegreen.yml}"
 ENV_FILE="${ENV_FILE:-.env.production}"
 DEPLOY_LOG_DIR="${DEPLOY_LOG_DIR:-/var/log/gacp-deploys}"

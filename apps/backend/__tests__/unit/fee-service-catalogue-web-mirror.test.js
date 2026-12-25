@@ -21,11 +21,9 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const WEB_MIRROR = path.join(REPO, 'apps/web-app/src/constants/fee-service-catalogue.json');
-const DART_COPY = path.join(REPO, 'apps/mobile-app/lib/domain/fee_service_catalogue.dart');
 const ALLOWED = new Set([
     'apps/web-app/src/constants/fee-service-catalogue.json',
     'apps/web-app/src/lib/pricing/fee-services.ts',
-    'apps/mobile-app/lib/domain/fee_service_catalogue.dart',
 ]);
 const { SERVICE_CATALOGUE } = require('../../shared/instalment-service-names');
 
@@ -68,26 +66,12 @@ describe('the client copies equal the catalogue', () => {
         }
     });
 
-    test('mobile Dart copy: every name and coverage', () => {
-        expect(fs.existsSync(DART_COPY)).toBe(true);
-        const src = fs.readFileSync(DART_COPY, 'utf8');
-        const value = (id) => {
-            const m = new RegExp(`static const String ${id}\\s*=\\s*'([^']*)';`).exec(src);
-            return m ? m[1] : null;
-        };
-        const map = { PHASE_1: 'phase1', PHASE_2: 'phase2', RENEWAL: 'renewal' };
-        for (const [key, id] of Object.entries(map)) {
-            expect(value(`${id}Name`)).toBe(SERVICE_CATALOGUE[key].name);
-            expect(value(`${id}Coverage`)).toBe(SERVICE_CATALOGUE[key].coverage);
-        }
-    });
 });
 
-describe('no other web or mobile source spells the catalogue', () => {
+describe('no other web source spells the catalogue', () => {
     test('names, nouns and coverage appear only in the allowed files', () => {
         const files = [
             ...walk(path.join(REPO, 'apps/web-app/src'), /\.(ts|tsx|json)$/),
-            ...walk(path.join(REPO, 'apps/mobile-app/lib'), /\.dart$/),
         ];
         expect(files.length).toBeGreaterThan(100);
         const hits = [];

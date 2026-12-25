@@ -26,17 +26,17 @@ docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}' || true
 df -h / | tail -1
 
 echo "== [2/5] เคลียร์ stack production (ไม่แตะ staging) =="
-if [ -f "$COMPOSE_DIR/docker-compose.production.yml" ]; then
+if [ -f "$COMPOSE_DIR/docker-compose.prod.yml" ]; then
   ( cd "$COMPOSE_DIR"
-    docker compose -f docker-compose.production.yml down --remove-orphans || true
+    docker compose -f docker-compose.prod.yml down --remove-orphans || true
     if [ "${WIPE_PROD_VOLUMES:-0}" = "1" ]; then
       echo "  -> WIPE_PROD_VOLUMES=1: ลบ volume ฝั่ง production ด้วย (ย้อนไม่ได้)"
-      docker compose -f docker-compose.production.yml down -v || true
+      docker compose -f docker-compose.prod.yml down -v || true
     else
       echo "  -> คง volume ไว้ (ลบภายหลังด้วย WIPE_PROD_VOLUMES=1 ถ้าแน่ใจ)"
     fi )
 else
-  echo "  -> ไม่พบ $COMPOSE_DIR/docker-compose.production.yml — ข้าม (ตั้ง COMPOSE_DIR=<path> ถ้าอยู่ที่อื่น)"
+  echo "  -> ไม่พบ $COMPOSE_DIR/docker-compose.prod.yml — ข้าม (ตั้ง COMPOSE_DIR=<path> ถ้าอยู่ที่อื่น)"
 fi
 docker image prune -af --filter "until=168h" || true
 

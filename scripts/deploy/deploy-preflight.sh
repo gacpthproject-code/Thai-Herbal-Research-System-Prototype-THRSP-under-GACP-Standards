@@ -6,7 +6,7 @@
 #
 # Catches deploy footguns BEFORE the deploy ssh tunnel even opens:
 #   - .env.production exists AND defines every var that the compose file references
-#   - docker-compose.production.yml parses cleanly with that env file
+#   - docker-compose.prod.yml parses cleanly with that env file
 #   - Required GitHub Actions secrets are present (when run in CI)
 #   - Topology + infrastructure contract checks pass
 #   - Last 50 commits don't include `--skip-ci` or `WIP` markers
@@ -29,7 +29,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-.env.production}"
 
 STRICT=false

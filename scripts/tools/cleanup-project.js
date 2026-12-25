@@ -205,7 +205,7 @@ class ProjectCleaner {
     const oldDockerFiles = [
       'docker-compose.clean.yml',
       'docker-compose.prod.yml',
-      'docker-compose.production.yml',
+      'docker-compose.prod.yml',
       'Dockerfile.backend.clean',
       'Dockerfile.microservice'
     ];

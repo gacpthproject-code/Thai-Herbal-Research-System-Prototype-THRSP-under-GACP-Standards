@@ -16,7 +16,6 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const WEB_MIRROR = path.join(REPO, 'apps/web-app/src/constants/certification-purposes.json');
-const DART_MIRROR = path.join(REPO, 'apps/mobile-app/lib/domain/certification_purposes.dart');
 
 const {
     CERTIFICATION_PURPOSES,
@@ -93,18 +92,4 @@ describe('client mirrors are pinned to the one source', () => {
         expect(web).toEqual(rows.map((r) => ({ ...r })));
     });
 
-    test('the dart copy carries every code, label, licence code, licence name and slot id', () => {
-        const dart = fs.readFileSync(DART_MIRROR, 'utf8');
-        rows.forEach((r) => {
-            [r.code, r.label, r.licenceCode, r.licenceName, r.slotId].forEach((literal) => {
-                expect(dart).toContain(`'${literal}'`);
-            });
-        });
-    });
-
-    test('the dart copy holds no code outside the vocabulary', () => {
-        const dart = fs.readFileSync(DART_MIRROR, 'utf8');
-        const codes = [...dart.matchAll(/code:\s*'([A-Z_]+)'/g)].map((m) => m[1]);
-        expect(codes).toEqual(PURPOSE_CODES);
-    });
 });

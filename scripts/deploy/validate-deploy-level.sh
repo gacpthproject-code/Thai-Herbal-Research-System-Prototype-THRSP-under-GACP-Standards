@@ -77,7 +77,7 @@ validate_level_3() {
 
     cd "$PROJECT_DIR" 2>/dev/null || { check_fail "$PROJECT_DIR not found"; return; }
 
-    grep -qE "^\s*image:.*ghcr\.io" docker-compose.production.yml \
+    grep -qE "^\s*image:.*ghcr\.io" docker-compose.prod.yml \
         && check_pass "compose references ghcr.io image (build replaced)" \
         || check_warn "compose still uses build: directive (expected if Level 3 not yet active on this branch)"
 

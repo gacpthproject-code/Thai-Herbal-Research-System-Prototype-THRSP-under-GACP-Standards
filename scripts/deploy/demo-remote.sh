@@ -37,7 +37,7 @@ points_at_demo() {
 newest_dump() { ls -1 "$DEMO_BACKUP_DIR"/gacp_*.sql.gz 2>/dev/null | sort | tail -1 || true; }
 compose_up() {
   (cd "$DEMO_DIR" && DEMO_IMAGE_TAG="$1" docker compose --env-file .env.demo \
-    -f docker-compose.production.yml -f docker-compose.demo.yml up -d --no-deps backend-demo frontend-demo)
+    -f docker-compose.prod.yml -f docker-compose.demo.yml up -d --no-deps backend-demo frontend-demo)
 }
 revision() { docker exec "$1" wget -qO- "$2" 2>/dev/null | grep -o '"revision":"[0-9a-f]*"' | head -1 | cut -d'"' -f4; }
 be_rev() { revision gacp-backend-demo http://127.0.0.1:8000/api/health || true; }

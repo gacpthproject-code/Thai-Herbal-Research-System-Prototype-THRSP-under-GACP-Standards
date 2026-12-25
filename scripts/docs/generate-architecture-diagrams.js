@@ -217,7 +217,7 @@ function readVersions(root) {
     const web = JSON.parse(read(root, 'apps/web-app/package.json'));
     const dep = (pkg, name) => (pkg.dependencies || {})[name] || (pkg.devDependencies || {})[name] || null;
     const nodeFrom = (rel) => (read(root, rel).match(/^FROM node:(\d+)/m) || [])[1] || null;
-    const redis = (read(root, 'docker-compose.production.yml').match(/image:\s*redis:([\w.-]+)/) || [])[1] || null;
+    const redis = (read(root, 'docker-compose.prod.yml').match(/image:\s*redis:([\w.-]+)/) || [])[1] || null;
     const provider = (read(root, 'apps/backend/prisma/schema/_base.prisma').match(/provider\s*=\s*"(postgresql)"/) || [])[1] || null;
     return {
         'node (backend Dockerfile)': nodeFrom('apps/backend/Dockerfile'),

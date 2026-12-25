@@ -24,7 +24,6 @@ const path = require('path');
 const BACKEND = path.join(__dirname, '..', '..');
 const REPO = path.join(BACKEND, '..', '..');
 const WEB = path.join(REPO, 'apps', 'web-app');
-const MOBILE = path.join(REPO, 'apps', 'mobile-app');
 const read = (p) => fs.readFileSync(p, 'utf-8');
 const stripComments = (src) => src
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -134,15 +133,6 @@ describe('no password reset of any kind: not by email or SMS, not through staff 
         expect(offenders).toEqual([]);
     });
 
-    it('the mobile app has no forgot-password screen, route or button', () => {
-        expect(fs.existsSync(path.join(MOBILE, 'lib', 'presentation', 'features', 'auth', 'screens', 'forgot_password_screen.dart'))).toBe(false);
-        const files = filesUnder(path.join(MOBILE, 'lib'), ['.dart', '.md']);
-        const offenders = files
-            .filter((f) => /forgot|password_recovery/i.test(path.relative(MOBILE, f))
-                || /forgot-password|ForgotPassword|ลืมรหัสผ่าน|requestPasswordReset|request-password-reset/.test(stripComments(read(f))))
-            .map((f) => path.relative(REPO, f));
-        expect(offenders).toEqual([]);
-    });
 
     it('the API contract documents no reset path and no email verification', () => {
         const spec = read(path.join(REPO, 'openapi', 'auth-health.yaml'));

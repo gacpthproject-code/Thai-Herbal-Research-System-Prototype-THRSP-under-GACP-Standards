@@ -139,7 +139,7 @@ describe('GET /verify/:certificateNumber/page (HTML) is gone', () => {
             if (entry.isDirectory()) { return skip.has(entry.name) ? [] : sources(file); }
             return /\.(?:[cm]?js|tsx?|dart)$/.test(entry.name) ? [file] : [];
         });
-        const callers = ['apps/web-app', 'apps/mobile-app']
+        const callers = ['apps/web-app']
             .flatMap((app) => sources(path.join(repo, app)))
             .filter((file) => /public\/verify\/[^\s'"`]*\/page\b/.test(fs.readFileSync(file, 'utf8')))
             .map((file) => path.relative(repo, file));

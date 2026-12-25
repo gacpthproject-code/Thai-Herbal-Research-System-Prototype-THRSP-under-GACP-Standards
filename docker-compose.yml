@@ -2,7 +2,8 @@
 # GACP Platform - Development Docker Compose
 # ============================================================
 # WARNING: This file is for LOCAL DEVELOPMENT ONLY.
-# DO NOT use this file in production. Use docker-compose.production.yml instead.
+# DO NOT use this file in production. Use docker-compose.prod.yml instead.
+# Isolated E2E + k6 stack: docker compose --profile test up -d
 # ============================================================
 
 services:
@@ -123,10 +124,70 @@ services:
     networks:
       - gacp-network
 
+  # Isolated TEST stack for E2E + k6. Distinct names, network, volumes, ports.
+  test-postgres:
+    profiles: ["test"]
+    image: postgres:15-alpine
+    container_name: gacp-test-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-gacp_test}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required - create .env file}
+      POSTGRES_DB: ${DB_NAME:-gacp_test_db}
+    volumes:
+      - test_pg:/var/lib/postgresql/data
+    networks: [gacp-test-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-gacp_test} -d ${DB_NAME:-gacp_test_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    ports:
+      - "127.0.0.1:55432:5432"
+
+  test-redis:
+    profiles: ["test"]
+    image: redis:7-alpine
+    container_name: gacp-test-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:-test-redis} --maxmemory 64mb --maxmemory-policy allkeys-lru
+    networks: [gacp-test-net]
+    ports:
+      - "127.0.0.1:56379:6379"
+
+  test-backend:
+    profiles: ["test"]
+    container_name: gacp-test-backend
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      - PORT=8000
+      - NODE_ENV=test
+      - DATABASE_URL=postgresql://${DB_USER:-gacp_test}:${DB_PASSWORD:?DB_PASSWORD is required}@test-postgres:5432/${DB_NAME:-gacp_test_db}?schema=public
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-test-redis}@test-redis:6379
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required - create .env file}
+      - ENABLE_E2E_ROUTES=true
+    ports:
+      - "127.0.0.1:18000:8000"
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+      test-redis:
+        condition: service_started
+    networks: [gacp-test-net]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 networks:
   gacp-network:
     driver: bridge
     name: gacp-network
+
+  gacp-test-net:
+    driver: bridge
+    name: gacp-test-net
 
 volumes:
   postgres_data:
@@ -134,3 +195,5 @@ volumes:
     name: gacp-postgres-data
   redis_data:
     name: gacp-redis-data-dev
+  test_pg:
+    name: gacp-test-pg

@@ -103,8 +103,6 @@ const UNSCANNED_FILE_TYPES = {
     '.prettierrc': 'ค่าตั้งการจัดรูปแบบโค้ด',
     '.jpg': BINARY,
     '.toml': 'migration_lock.toml — บันทึกว่า migration ใช้ provider อะไร ไม่มี URL',
-    '.metadata': 'ไฟล์ที่ Flutter tool ใช้ติดตามเวอร์ชันโปรเจกต์',
-    '.lock': 'pubspec.lock — เวอร์ชัน dependency ที่ resolve แล้ว เครื่องเป็นคนเขียน',
     '.dockerignore': 'รายการไฟล์ที่ไม่ส่งเข้า build context',
     'pre-commit': 'GAP — hook ของ husky (เนื้อในเป็นเชลล์): เหตุผลเดียวกับ .sh ปัจจุบันมีบรรทัดเดียวคือ `npm test`',
     '.ico': BINARY,

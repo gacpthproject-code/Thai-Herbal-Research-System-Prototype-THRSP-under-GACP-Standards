@@ -13,7 +13,7 @@ MARKER=$S2FA_STATE_DIR/flag-on.staging.done
 cd "$S2FA_PLATFORM_DIR"
 s2fa_container_check
 TAG=$S2FA_TAG
-DC=(docker compose --env-file .env.staging -f docker-compose.production.yml -f docker-compose.staging.yml)
+DC=(docker compose --env-file .env.staging -f docker-compose.prod.yml -f docker-compose.staging.yml)
 OVERLAY_HARDCODED_FALSE='^ *- REQUIRE_MFA_FOR_PRIVILEGED=false *$'
 oldest_backup() { ls -1tr "$1".bak-mfa-* 2>/dev/null | head -1; }
 

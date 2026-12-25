@@ -49,7 +49,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
  * claiming the rules were enforced; a gate quoted as evidence has to cover the
  * ground it claims.
  */
-const SCAN_ROOTS = ['apps/web-app/src', 'apps/mobile-app/lib', 'apps/backend'];
+const SCAN_ROOTS = ['apps/web-app/src', 'apps/backend'];
 
 const SCAN_EXTENSIONS = ['.ts', '.tsx', '.dart', '.js'];
 

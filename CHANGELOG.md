@@ -448,7 +448,7 @@ outside the PR-02 scope.
 - New `scripts/deploy/deploy-production.sh` — 7-step deploy with hard pre-flight (clean tree, branch, env vars), pg_dump backup, FF-only pull, Prisma migrate, rolling restart, smoke test, audit log, rollback recipe.
 - CI deploy job rewritten: `promote-deploy-branch` job fast-forwards `deploy/production` from `main` (or auto-opens a PR if branches diverge); `deploy` job runs only on push to `deploy/production` and SSH-delegates to the script — no inline shell commands, no implicit merges.
 - `docs/operations/deploy-runbook.md` — branch model, invariants, rollback recipe, GitHub branch-protection settings, "server in dirty state" incident playbook, maturity ladder.
-- `docker-compose.production.yml` forwards new env vars (`BILLING_FREE_TIER_FOR_ALL`, `QR_SIGNATURE_FALLBACK_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `COOKIE_SECURE`, `REQUIRE_MFA_FOR_PRIVILEGED`, `PARTNER_TRACE_API_KEY`) into the backend container.
+- `docker-compose.prod.yml` forwards new env vars (`BILLING_FREE_TIER_FOR_ALL`, `QR_SIGNATURE_FALLBACK_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `COOKIE_SECURE`, `REQUIRE_MFA_FOR_PRIVILEGED`, `PARTNER_TRACE_API_KEY`) into the backend container.
 - Pre-commit hook slimmed: drops `npx tsc --noEmit` (CI runs typecheck instead) so worktrees without `node_modules` no longer force `--no-verify`.
 - ESLint v8/v9 plugin mismatch: disabled `@typescript-eslint/no-unused-expressions` (crashes on ESLint 8) until root eslint bumps to v9.
 - `.gitignore` now ignores `.worktrees/`, `output/`, stray `/app/` clones — keeps production server's `git status` clean as the new deploy script's pre-flight requires.

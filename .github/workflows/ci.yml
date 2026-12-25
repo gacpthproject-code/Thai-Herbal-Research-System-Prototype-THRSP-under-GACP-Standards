@@ -365,60 +365,6 @@ jobs:
       - name: Probe gate (HARNESS.md registry)
         run: node scripts/ci/probe-gate.js
 
-  # apps/mobile-app ships 17 Dart test files and a large lib/, and nothing in
-  # this pipeline ever compiled any of it. Dart changes were merged on review
-  # plus one JS parity test that reads health_dashboard_stage.dart as text —
-  # useful, but it cannot know whether the file compiles. PR #704 flagged the
-  # gap in writing; this closes it.
-  #
-  # `flutter test` is hermetic here: apps/mobile-app/dart_test.yaml tags the
-  # network integration tests `live` and skips them by default, so no step
-  # below reaches the real backend.
-  flutter:
-    name: Flutter Analyze & Test
-    runs-on: [self-hosted, linux]
-    needs: system-integrity
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          # Pinned to a channel rather than a version so a patch release does
-          # not silently change what the analyzer accepts.
-          channel: stable
-          cache: true
-
-      - name: Install packages
-        working-directory: apps/mobile-app
-        run: flutter pub get
-
-      # Errors only, for now. apps/mobile-app/analysis_options.yaml now
-      # includes the flutter_lints rule set — the package had been in
-      # dev_dependencies doing nothing — so the analyzer has rules to apply
-      # for the first time. What it has never had is a run: there is no
-      # Flutter SDK in the authoring environment, so the size of the backlog
-      # those rules expose is unknown. Failing the build on it blind would
-      # mean a red pipeline nobody can size. This step keeps the property
-      # that already holds: Dart that does not analyse cannot merge.
-      - name: Analyze
-        working-directory: apps/mobile-app
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      # The measurement. Same analyzer, full strictness, output kept and the
-      # job allowed to continue — so the next iteration reads the real
-      # backlog off a real run instead of guessing at it. When this step
-      # reports clean, its flags move up to the blocking step above and this
-      # one is deleted.
-      - name: Analyze (strict, reporting only)
-        working-directory: apps/mobile-app
-        continue-on-error: true
-        run: flutter analyze --fatal-infos --fatal-warnings
-
-      - name: Test
-        working-directory: apps/mobile-app
-        run: flutter test
-
   test:
     name: Test
     runs-on: [self-hosted, linux]
@@ -850,7 +796,7 @@ jobs:
   # Runtime Readiness validates code-quality / structural readiness
   # (orphan API, prisma schema, monitoring config, security headers,
   # docs). Production-host-only artifacts (.env.production, SSL certs,
-  # docker-compose.production.yml validity, the backend test suite that
+  # docker-compose.prod.yml validity, the backend test suite that
   # requires DATABASE_URL at module load) are skipped via --ci-mode and
   # validated on the production host as part of deploy.
   runtime-readiness:
@@ -952,7 +898,7 @@ jobs:
     # migration-drift-check is now required (PR #144 reconciled the drift
     # to 0) — included so a future schema change without a migration
     # blocks merge instead of accumulating tech debt silently.
-    needs: [lint, lint-frontend, mock-journeys, workflow-paths-check, enforcement-guardrails, test, auth-hardening, bi-integrity, ux-ui-baseline, security, runtime-readiness, migration-drift-check, erp-regression, flutter]
+    needs: [lint, lint-frontend, mock-journeys, workflow-paths-check, enforcement-guardrails, test, auth-hardening, bi-integrity, ux-ui-baseline, security, runtime-readiness, migration-drift-check, erp-regression]
     steps:
       - name: All checks passed
         run: echo "All CI checks passed successfully!"

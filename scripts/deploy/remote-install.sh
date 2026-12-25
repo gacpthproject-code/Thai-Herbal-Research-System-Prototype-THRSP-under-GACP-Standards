@@ -29,7 +29,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/gacp-platform}"
 REPO_URL="${REPO_URL:-https://github.com/jonmaxmore/GACP-Certification-Application.git}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 RUN_DEPLOY="${RUN_DEPLOY:-false}"   # 'true' = also build + migrate + start containers
 
 SUDO=""

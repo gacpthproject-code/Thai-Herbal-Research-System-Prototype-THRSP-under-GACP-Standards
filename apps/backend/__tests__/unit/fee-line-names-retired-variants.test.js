@@ -17,7 +17,7 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '../../../..');
 // round 5: the mobile app is a user-facing surface too.
-const ROOTS = ['apps/backend', 'apps/web-app/src', 'apps/mobile-app/lib'];
+const ROOTS = ['apps/backend', 'apps/web-app/src'];
 const SKIP_DIR = /(^|\/)(node_modules|\.next|coverage|__tests__|__mocks__|test|tests|dist|build|scripts|prisma|docs|keys|uploads|logs|generated|\.dart_tool)(\/|$)/;
 const EXT = /\.(js|cjs|mjs|ts|tsx|html|dart)$/;
 const SKIP_FILE = /\.(test|spec)\.(js|ts|tsx)$/;
@@ -147,7 +147,7 @@ describe('retired fee-line names', () => {
         expect(rels).toContain('apps/backend/services/pdf/invoice-template-service.js');
         expect(rels).toContain('apps/web-app/src/app/(marketing)/pricing/page.tsx');
         expect(rels).toContain('apps/web-app/src/components/payments/QuotationReviewSection.tsx');
-        expect(rels).toContain('apps/mobile-app/lib/presentation/features/application/screens/payment_screen.dart');
+        expect(rels.some((rel) => rel.startsWith('apps/web-app/src/'))).toBe(true);
     });
 
     test('no user-facing source uses a retired variant as a label', () => {

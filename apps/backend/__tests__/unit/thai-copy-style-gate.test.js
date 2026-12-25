@@ -267,7 +267,6 @@ describe('the ground the gate covers', () => {
         // that is quoted as evidence has to cover the ground it claims.
         expect(gate.SCAN_ROOTS).toEqual(expect.arrayContaining([
             'apps/web-app/src',
-            'apps/mobile-app/lib',
             'apps/backend',
         ]));
     });
@@ -297,7 +296,7 @@ describe('the ground the gate covers', () => {
     });
 
     it('does not skip ordinary source files', () => {
-        for (const file of ['apps/web-app/src/app/page.tsx', 'apps/mobile-app/lib/main.dart']) {
+        for (const file of ['apps/web-app/src/app/page.tsx', 'apps/backend/server.js']) {
             expect(gate.isSkipped(file)).toBe(false);
         }
     });

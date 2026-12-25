@@ -6,7 +6,7 @@
 #
 # Scope, stated as a promise this script keeps:
 #   - it touches ONLY the two preview containers (project `gacp-preview`)
-#   - it NEVER runs docker-compose.production.yml or docker-compose.staging.yml
+#   - it NEVER runs docker-compose.prod.yml or docker-compose.staging.yml
 #   - it NEVER writes /etc/nginx, reloads nginx, or restarts gacp-nginx
 #   - it NEVER runs a database migration unless --migrate is passed
 #
@@ -118,7 +118,7 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
 fi
 
 # The external network the preview containers join to reach gacp-redis. It is
-# created and owned by docker-compose.production.yml; this script must find it,
+# created and owned by docker-compose.prod.yml; this script must find it,
 # never create it.
 docker network inspect gacp-network >/dev/null 2>&1 || {
     err "docker network 'gacp-network' not found — the production stack owns it and must be up"

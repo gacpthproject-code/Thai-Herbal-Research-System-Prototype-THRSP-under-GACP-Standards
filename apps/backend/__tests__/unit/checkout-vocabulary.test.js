@@ -219,8 +219,7 @@ describe('canonical legal-entity spelling (executive decision 3)', () => {
             ...scan(path.join(REPO_ROOT, 'apps/backend/prisma'), ['.js', '.prisma']),
             ...scan(path.join(REPO_ROOT, 'apps/backend/services'), ['.js']),
             ...scan(path.join(REPO_ROOT, 'apps/web-app/src'), ['.ts', '.tsx']),
-            ...scan(path.join(REPO_ROOT, 'apps/web-app/playwright'), ['.ts']),
-            ...scan(path.join(REPO_ROOT, 'apps/mobile-app/lib'), ['.dart']),
+            ...scan(path.join(REPO_ROOT, 'apps/web-app/e2e'), ['.ts']),
         ];
         expect([...new Set(offenders)]).toEqual([]);
     });

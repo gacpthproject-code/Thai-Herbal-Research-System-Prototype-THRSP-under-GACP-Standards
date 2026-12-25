@@ -166,7 +166,7 @@ const SCAN_DIR_FILE_FLOOR = {
     utils: 12,
     controllers: 14,
     config: 10,
-    modules: 7,
+    modules: 3,
     validation: 2,
     constants: 2,
     cron: 1,

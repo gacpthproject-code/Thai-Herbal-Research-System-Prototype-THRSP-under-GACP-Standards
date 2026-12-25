@@ -7,7 +7,7 @@ reference templates for future work.
 
 ## What's actually running on prod
 
-Defined in `/opt/gacp-platform/docker-compose.production.yml`:
+Defined in `/opt/gacp-platform/docker-compose.prod.yml`:
 
 | Service | Image | Purpose |
 |---|---|---|
@@ -26,8 +26,8 @@ The services it defines but the prod stack does NOT run:
 
 | Service | Why not deployed | Action if needed |
 |---|---|---|
-| **alertmanager** | No SMTP / Slack / PagerDuty creds wired up; firing alerts to nowhere | Provision creds + add to `docker-compose.production.yml` + uncomment `alerting:` in `prometheus/prometheus.yml` |
-| **postgres-exporter** | Postgres metrics low priority; node-exporter covers host disk/cpu/mem already | Add to `docker-compose.production.yml`, mount `pg_stat_statements` |
+| **alertmanager** | No SMTP / Slack / PagerDuty creds wired up; firing alerts to nowhere | Provision creds + add to `docker-compose.prod.yml` + uncomment `alerting:` in `prometheus/prometheus.yml` |
+| **postgres-exporter** | Postgres metrics low priority; node-exporter covers host disk/cpu/mem already | Add to `docker-compose.prod.yml`, mount `pg_stat_statements` |
 | **redis-exporter** | Redis metrics not yet a SLO concern; backend health endpoint is sufficient | Add to compose; expose `:9121` to prometheus only |
 | **nginx-exporter** | nginx access logs already shipped to Loki via promtail | Add only when we need RPS / latency dashboards |
 | **jaeger** | No tracing integration in backend code yet | Wire up `@opentelemetry/*` packages in backend first |

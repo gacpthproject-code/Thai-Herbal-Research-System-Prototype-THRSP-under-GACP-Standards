@@ -182,7 +182,7 @@ fi
 # The completeness check below reads the list from the script, which means a
 # volume deleted from the script becomes "expected" and the run stays green.
 # This list is the test's own, so dropping any of these fails. Provenance:
-# docker-compose.production.yml:559-566 (each has an explicit `name:`).
+# docker-compose.prod.yml:559-566 (each has an explicit `name:`).
 REQUIRED_VOLUMES="gacp-uploads-data gacp-storage-data gacp-signing-keys gacp-minio-data gacp-platform_gacp_staging_uploads gacp-platform_gacp_staging_storage gacp-platform_gacp_staging_signing_keys"
 absent=""
 for r in $REQUIRED_VOLUMES; do

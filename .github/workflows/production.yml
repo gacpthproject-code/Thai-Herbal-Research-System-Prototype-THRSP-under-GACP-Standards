@@ -277,17 +277,17 @@ jobs:
               git checkout "$RELEASE_SHA"
             fi
 
-            docker compose --env-file .env.production -f docker-compose.production.yml config > /dev/null
+            docker compose --env-file .env.production -f docker-compose.prod.yml config > /dev/null
 
             mkdir -p backups
-            docker compose --env-file .env.production -f docker-compose.production.yml up -d postgres redis
+            docker compose --env-file .env.production -f docker-compose.prod.yml up -d postgres redis
 
             TIMESTAMP=\$(date +%Y%m%d_%H%M%S)
-            docker compose --env-file .env.production -f docker-compose.production.yml exec -T postgres \
+            docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
               sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
               > "backups/predeploy_\${TIMESTAMP}.sql"
 
-            docker compose --env-file .env.production -f docker-compose.production.yml run --rm backend sh -lc \
+            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm backend sh -lc \
               "cd /app/apps/backend && pnpm exec prisma migrate deploy --schema prisma/schema"
 
             # B-PAY-SIDE: seed the per-issuer applicant bank accounts so the
@@ -296,7 +296,7 @@ jobs:
             # never overwrites a finance-edited row. Non-fatal: a seed hiccup must
             # not abort a deploy that already migrated; ops then verifies the rows
             # or finance sets the real numbers via /provider/accounting.
-            docker compose --env-file .env.production -f docker-compose.production.yml run --rm backend sh -lc \
+            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm backend sh -lc \
               "cd /app/apps/backend && node prisma/seed-bank-accounts.js" \
               || echo "[deploy] WARNING: bank-account seed skipped/failed (non-fatal) — verify BankAccount rows / finance UI setup"
 
@@ -305,10 +305,10 @@ jobs:
             # receipt counters). No-op once seeded — migrate deploy populates
             # the schema but NOT these standalone config seeds, so a fresh DB
             # would otherwise come up with an empty wizard / plant picker.
-            docker compose --env-file .env.production -f docker-compose.production.yml run --rm backend sh -lc \
+            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm backend sh -lc \
               "cd /app/apps/backend && node prisma/seed-all.js"
 
-            docker compose --env-file .env.production -f docker-compose.production.yml up -d --build backend frontend nginx
+            docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build backend frontend nginx
 
             curl -fsS http://127.0.0.1/nginx-health
             curl -fsS http://127.0.0.1:8080/health

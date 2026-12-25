@@ -16,7 +16,7 @@ const { TESSDATA_DIR, TESSERACT_WORKER_OPTIONS } = require('../../services/ocr/t
 const { composeSaraAm, stripToneMarks } = require('../../services/document-precheck/normalize');
 
 const README_PATH = path.join(__dirname, '..', '..', 'data', 'tessdata', 'README.md');
-const FONT_PATH = path.join(__dirname, '..', '..', '..', 'mobile-app', 'assets', 'fonts', 'Sarabun-Regular.ttf');
+const FONT_PATH = path.join(__dirname, '..', 'fixtures', 'Sarabun-Regular.ttf');
 
 function sha256File(filePath) {
     return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
