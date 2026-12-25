@@ -69,6 +69,12 @@ function publicReadCache({ keyFromReq, ttl = DEFAULT_TTL_SECONDS }) {
 
         const originalJson = res.json.bind(res);
         res.json = (body) => {
+            // Error bodies must never enter the public cache or receive a
+            // public Cache-Control / ETag. A later 200 would otherwise replay
+            // a 404/500 payload to every caller.
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+                return originalJson(body);
+            }
             Promise.resolve(cacheService.set(key, body, ttl)).catch(() => {});
             const etag = weakEtag(body);
             res.setHeader('ETag', etag);

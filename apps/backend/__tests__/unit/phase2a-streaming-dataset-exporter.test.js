@@ -19,8 +19,9 @@ jest.mock('../../services/prisma-database', () => ({
     },
 }));
 
+const mockAuditLog = jest.fn().mockResolvedValue({ id: 'audit-row' });
 jest.mock('../../middleware/audit-logger', () => ({
-    auditLogger: { log: jest.fn().mockResolvedValue({ id: 'audit-row' }) },
+    auditLogger: { log: (...args) => mockAuditLog(...args) },
     AuditCategory: { ADMIN: 'ADMIN' },
     AuditSeverity: { INFO: 'INFO' },
     ResourceType: { SYSTEM: 'SYSTEM' },
@@ -133,5 +134,30 @@ describe('herb knowledge export door RBAC', () => {
         expect(res.headers['cache-control']).toBe('no-store');
         expect(res.text).toContain('TURMERIC');
         expect(res.text).toContain('CITED');
+    });
+
+    test('opens the cursor once and stamps the SHA-256 of the exact streamed bytes', async () => {
+        const crypto = require('crypto');
+        mockAuditLog.mockClear();
+        mockFindMany.mockResolvedValue([
+            {
+                id: 'e1', createdAt: new Date('2026-01-01T00:00:00Z'), herbCode: 'TURMERIC',
+                category: 'VARIETY', title: 'ขมิ้น', content: 'เนื้อหา', valueNumber: null, unit: null,
+                source: 'doc', verificationStatus: 'CITED',
+            },
+        ]);
+        const res = await request(app())
+            .get('/api/datasets/herb-knowledge/export?format=csv')
+            .set('x-test-user', asUser({
+                id: 'admin', canonicalRole: 'system_admin_dtam', organizationId: 'org-1',
+            }));
+        expect(res.status).toBe(200);
+        // One row fits in the default page, so a single export request must
+        // issue exactly one findMany. A second openStream() would double this.
+        expect(mockFindMany).toHaveBeenCalledTimes(1);
+        const streamed = Buffer.from(res.text, 'utf8');
+        const expected = `sha256-${crypto.createHash('sha256').update(streamed).digest('base64')}`;
+        expect(mockAuditLog).toHaveBeenCalled();
+        expect(mockAuditLog.mock.calls[0][0].metadata.sha256).toBe(expected);
     });
 });

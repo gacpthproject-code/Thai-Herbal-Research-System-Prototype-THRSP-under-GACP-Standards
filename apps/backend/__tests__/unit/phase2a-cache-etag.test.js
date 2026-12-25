@@ -79,3 +79,47 @@ describe('public read ETag / 304', () => {
         expect(second.text).toBe('');
     });
 });
+
+describe('publicReadCache does not poison the cache with error bodies', () => {
+    function errorApp(statusCode, body) {
+        const express = require('express');
+        const { publicReadCache } = require('../../middleware/public-read-cache');
+        const cacheService = require('../../services/cache-service');
+        cacheService.clearMemory();
+        const app = express();
+        let hits = 0;
+        app.get(
+            '/api/master-data/probe',
+            publicReadCache({ keyFromReq: () => 'master:probe-error', ttl: 120 }),
+            (_req, res) => {
+                hits += 1;
+                if (hits === 1) {
+                    return res.status(statusCode).json(body);
+                }
+                return res.json({ success: true, recovered: true, hits });
+            },
+        );
+        return { app, hits: () => hits };
+    }
+
+    test.each([
+        [404, { success: false, error: 'missing' }],
+        [500, { success: false, error: 'boom' }],
+    ])('%s JSON is not cached and is not replayed as 200', async (statusCode, errorBody) => {
+        const request = require('supertest');
+        const cacheService = require('../../services/cache-service');
+        const { app, hits } = errorApp(statusCode, errorBody);
+
+        const first = await request(app).get('/api/master-data/probe');
+        expect(first.status).toBe(statusCode);
+        expect(first.body).toEqual(errorBody);
+        expect(first.headers['cache-control'] || '').not.toMatch(/public/);
+        expect(await cacheService.get('master:probe-error')).toBeNull();
+
+        const second = await request(app).get('/api/master-data/probe');
+        expect(second.status).toBe(200);
+        expect(second.body).toEqual({ success: true, recovered: true, hits: 2 });
+        expect(hits()).toBe(2);
+        expect(second.body).not.toEqual(errorBody);
+    });
+});
