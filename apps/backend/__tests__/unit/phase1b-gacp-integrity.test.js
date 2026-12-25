@@ -8,6 +8,7 @@
  *   - backdated audit detection
  *   - settlement no longer writes JournalEntry / CheckoutDocument
  *   - StripeWebhookEvent remains the webhook idempotency lock
+ *   - APPROVED with onAudit:false still requires the transition audit row
  */
 
 jest.mock('../../shared/logger', () => {
@@ -29,6 +30,37 @@ jest.mock('../../services/prisma-database', () => ({
     },
 }));
 
+const { paidCheckoutOrders } = require('../../test-support/paid-checkout-orders-stub');
+
+jest.mock('../../services/workflow-transition-service', () => ({
+    canTransition: () => true,
+    normalizeWorkflowStateInput: (v) => String(v || '').toUpperCase() || null,
+    ROLE_TRANSITIONS: jest.requireActual('../../services/workflow-transition-service').ROLE_TRANSITIONS,
+}));
+
+jest.mock('../../services/certificate-service', () => ({
+    findCertificateForApplication: jest.fn(async () => null),
+    generateCertificate: jest.fn(async () => ({ id: 'cert-x', certificateNumber: 'GACP-X' })),
+}));
+
+const mockAuditState = {
+    hookFactory: jest.fn(),
+    hookCallback: jest.fn(async () => ({ id: 'audit-row' })),
+};
+jest.mock('../../middleware/audit-logger', () => ({
+    auditLogger: {
+        logWithin: jest.fn(async () => ({ id: 'audit-row' })),
+        log: jest.fn(async () => ({ id: 'audit-row' })),
+    },
+    AuditCategory: { APPLICATION: 'APPLICATION' },
+    AuditSeverity: { INFO: 'INFO', WARNING: 'WARNING' },
+    ResourceType: { APPLICATION: 'APPLICATION' },
+    statusTransitionAuditHook: (...args) => {
+        mockAuditState.hookFactory(...args);
+        return (...entry) => mockAuditState.hookCallback(...entry);
+    },
+}));
+
 const herbService = require('../../services/herb-knowledge-service');
 const {
     detectBackdatedAuditEntry,
@@ -37,6 +69,45 @@ const {
     assertNonConformitiesAllowIssuance,
 } = require('../../services/gacp-audit-integrity');
 const { assertAiDraftImportAllowed } = require('../../scripts/herb-content/import-direct');
+const { writeApplicationStatus } = require('../../services/application-status-writer');
+
+function makeApprovalClient() {
+    const tx = {
+        ...paidCheckoutOrders(),
+        application: {
+            update: jest.fn(async ({ where, data }) => ({
+                id: where.id,
+                status: data.status,
+                organizationId: 'org-1',
+            })),
+            findUnique: jest.fn(async () => ({ status: 'AUDIT_PASSED', formData: {} })),
+        },
+        auditLog: { create: jest.fn(async () => ({ id: 'audit-row' })) },
+        $executeRaw: jest.fn(async () => 1),
+    };
+    const prisma = {
+        ...paidCheckoutOrders(),
+        application: tx.application,
+        auditLog: tx.auditLog,
+        $executeRaw: tx.$executeRaw,
+        $transaction: jest.fn(async (fn) => fn(tx)),
+    };
+    return { prisma, tx };
+}
+
+function approvalArgs(prisma, extra = {}) {
+    return {
+        prisma,
+        applicationId: 'app-phase1b-approve',
+        fromStatus: 'AUDIT_PASSED',
+        toStatus: 'APPROVED',
+        actorId: 'approver-1',
+        actorRole: 'certificate_approver',
+        reason: 'final approval',
+        autoIssueCertificate: false,
+        ...extra,
+    };
+}
 
 describe('HerbKnowledgeEntry meets300 excludes AI_DRAFT', () => {
     beforeEach(() => {
@@ -158,5 +229,39 @@ describe('StripeWebhookEvent idempotency lock remains', () => {
         expect(src).not.toContain('recordPaymentEntry');
         expect(src).not.toContain('checkoutDocument.create');
         expect(src).toContain('stripeWebhookEvent');
+    });
+});
+
+describe('F-FINAL-APPROVAL-NO-AUDIT — APPROVED always requires the audit write', () => {
+    beforeEach(() => {
+        mockAuditState.hookFactory.mockClear();
+        mockAuditState.hookCallback.mockReset();
+        mockAuditState.hookCallback.mockImplementation(async () => ({ id: 'audit-row' }));
+    });
+
+    test('toStatus APPROVED with onAudit false still emits the transition audit row', async () => {
+        const { prisma, tx } = makeApprovalClient();
+
+        await writeApplicationStatus(approvalArgs(prisma, { onAudit: false }));
+
+        expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(tx.application.update).toHaveBeenCalledTimes(1);
+        expect(mockAuditState.hookFactory).toHaveBeenCalled();
+        expect(mockAuditState.hookCallback).toHaveBeenCalledTimes(1);
+        expect(mockAuditState.hookCallback.mock.calls[0][0]).toMatchObject({
+            event: 'APPLICATION_STATUS_TRANSITION',
+            toStatus: 'APPROVED',
+        });
+    });
+
+    test('toStatus APPROVED with onAudit false fails closed when the audit write fails', async () => {
+        const { prisma } = makeApprovalClient();
+        mockAuditState.hookCallback.mockImplementation(async () => {
+            throw new Error('audit backend down');
+        });
+
+        await expect(writeApplicationStatus(approvalArgs(prisma, { onAudit: false })))
+            .rejects.toThrow(/audit backend down/);
+        expect(mockAuditState.hookCallback).toHaveBeenCalledTimes(1);
     });
 });

@@ -1118,7 +1118,9 @@ async function writeApplicationStatus(args) {
     // Phase 1B: every status transition, certification decision, and certificate
     // issuance commits its audit row in the same transaction. `onAudit: false`
     // remains the documented silence switch for callers that write their own row.
-    const auditRequired = onAudit !== false;
+    // Final approval always requires the audit row (F-FINAL-APPROVAL-NO-AUDIT),
+    // even if a caller explicitly passes `onAudit: false`.
+    const auditRequired = toStatus === 'APPROVED' || onAudit !== false;
 
     if (!prisma) {throw new TypeError('writeApplicationStatus: prisma required');}
     if (!applicationId) {throw new TypeError('writeApplicationStatus: applicationId required');}
@@ -1440,7 +1442,10 @@ async function writeApplicationStatus(args) {
     //     the emission is fenced by a SAVEPOINT and rolled back to it
     //     (PR-A0-1b / F1 — `emitDefaultTransitionAuditFailOpen` above).
     // Both are degraded (a warn + a missing row) but never a lost status write.
-    const auditMode = resolveAuditEmissionMode(onAudit);
+    // APPROVED cannot be silenced: treat `onAudit: false` as default emission so
+    // the certificate decision still writes its transition row in the same tx.
+    const emissionOnAudit = (toStatus === 'APPROVED' && onAudit === false) ? undefined : onAudit;
+    const auditMode = resolveAuditEmissionMode(emissionOnAudit);
     const useInternalAuditTx = auditMode === AUDIT_EMISSION_DEFAULT
         && typeof prisma.$transaction === 'function'
         && clientCanCarryAuditRows(prisma);
@@ -1450,7 +1455,7 @@ async function writeApplicationStatus(args) {
         // Fail-closed: no fence, no swallow, no re-apply without the row. A failed
         // emission throws, and the status write (with anything else in the
         // caller's transaction, such as the certificate) rolls back with it.
-        updated = await applyWithRequiredAudit(prisma, applyStatusUpdate, onAudit, auditMode, transitionEnvelope);
+        updated = await applyWithRequiredAudit(prisma, applyStatusUpdate, emissionOnAudit, auditMode, transitionEnvelope);
     } else if (useInternalAuditTx) {
         updated = await applyWithDefaultAuditInInternalTx(
             prisma, applyStatusUpdate, transitionEnvelope, 'status transition',
