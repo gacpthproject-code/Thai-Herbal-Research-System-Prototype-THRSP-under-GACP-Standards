@@ -292,12 +292,18 @@ function checkGate(text) {
         }
     }
 
+    // Two gates share this file. `$gacp_prelaunch_deny` admits a visitor who
+    // holds the staging gate cookie. `$gacp_bare_domain_deny` asks the same
+    // address question without that cookie, so no token opens gacpth.com.
+    // Either directive means the listener is gated; requiring only the
+    // cookie-aware form reports the stricter bare-domain blocks as open.
+    const ANY_GATE = /if \(\$gacp_(?:prelaunch|bare_domain)_deny\)/;
     const publicBlocks = text
         .split(/^server \{/m)
         .slice(1)
         .filter((block) => /listen\s+(\[::\]:)?(80|443)/.test(block));
     for (const [index, block] of publicBlocks.entries()) {
-        if (!/if \(\$gacp_prelaunch_deny\)/.test(block)) {
+        if (!ANY_GATE.test(block)) {
             const name = (/server_name\s+([^;]+);/.exec(block) || [])[1] || `#${index + 1}`;
             findings.push(`server block ${name.trim()} listens publicly but does not apply the gate`);
         }
