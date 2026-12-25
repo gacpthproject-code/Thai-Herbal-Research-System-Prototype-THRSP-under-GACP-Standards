@@ -95,6 +95,10 @@ const publicTraceRouter = require('./routes/public-trace');
 const promMetrics = require('./shared/prometheus');
 
 const app = express();
+// Phase 0 telemetry: Server-Timing on every response; route hits only when
+// ENABLE_ROUTE_TELEMETRY=true. Mounted first so duration covers the full stack.
+app.use(require('./middleware/server-timing'));
+app.use(require('./middleware/route-telemetry').routeTelemetry);
 const port = process.env.PORT || 3000; // NOTE: Database and Redis connection moved to after app.listen() for graceful degradation
 const isProduction = process.env.NODE_ENV === 'production';
 // Deployed hosts run NODE_ENV=production: demo, and staging (its overlay

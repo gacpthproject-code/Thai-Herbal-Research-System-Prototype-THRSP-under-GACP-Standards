@@ -20,6 +20,7 @@ router.use('/requirement-rules', require('./requirement-rules')); // M2a — doc
 router.use('/certificates', require('./certificates')); // Admin revoke door (per-tenant, never crossTenant)
 router.use('/lots', require('./lots')); // Lot recall door — รายงาน 5 ฝ่าย ข้อ 2 (2026-09-07)
 router.use('/special-holidays', require('./special-holidays')); // วันหยุดพิเศษเป็นข้อมูล (order 32)
+router.use('/route-telemetry', require('./route-telemetry')); // Phase 0 — in-memory hit counter (ENABLE_ROUTE_TELEMETRY)
 
 // Admin Analytics
 router.get('/analytics', async (req, res) => {
