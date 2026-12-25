@@ -175,7 +175,8 @@ router.use('/finance/wht', require('./finance/wht'));
 // Reads JournalEntry/JournalLine; both finance roles + system_admin_dtam
 // read (9xxx suspense excluded by the aggregator). Every call is
 // FINANCE_REPORT_EXPORTED audited per Thai e-Transactions Act §31.
-router.use('/finance/reports', require('./finance/reports'));
+// Phase 1B: trial balance / GL / financial statements read JournalEntry —
+// those models are gone. Route unmounted.
 // B20-A (credit/debit notes, 2026-05-16): ใบลดหนี้ (ม.86/10) +
 // ใบเพิ่มหนี้ (ม.86/9) corrections to a previously issued PLATFORM full
 // tax invoice. finance_officer_platform + system_admin_dtam write; both
@@ -183,7 +184,7 @@ router.use('/finance/reports', require('./finance/reports'));
 // inside the services). Every mutation audit-logs via auditLogger as
 // CREDIT_NOTE_* / DEBIT_NOTE_* actions per Thai e-Transactions Act §31.
 router.use('/finance/credit-notes', require('./finance/credit-notes'));
-router.use('/finance/debit-notes', require('./finance/debit-notes'));
+// Phase 1B: DebitNote model removed.
 // Iter 23 (refund orchestration, 2026-05-16): refund flow that wraps
 // credit-note (ม.86/10) creation + issue + post into a single transaction,
 // then notifies the applicant via notification-fanout-service. Scope is

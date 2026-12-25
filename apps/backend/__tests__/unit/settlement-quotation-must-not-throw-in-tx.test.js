@@ -106,7 +106,7 @@ beforeEach(() => {
 test('a throw INSIDE the settle transaction loses every money write and dead-letters the event', async () => {
     // Simulate the wrong fix: a quotation call placed inside the tx that throws
     // the way markQuotationInvoiced throws on a still-PENDING row.
-    tx.checkoutDocument.create.mockImplementationOnce(async () => {
+    tx.invoice.update.mockImplementationOnce(async () => {
         const err = new Error('[quotation-service] Cannot mark INVOICED from status "PENDING"');
         err.code = 'INVALID_QUOTATION_STATUS';
         throw err;
@@ -133,7 +133,7 @@ test('by contrast, the shipped close runs after the commit: the same failure kee
 
     expect(r.status).toBe('PROCESSED');
     expect(writes.map((w) => w[0])).toEqual(
-        expect.arrayContaining(['order', 'invoice', 'charge', 'document', 'status']));
+        expect.arrayContaining(['order', 'invoice', 'charge', 'status']));
     // The close was actually attempted. Without this the assertion above would
     // also pass on a build that never calls the quotation service at all, which
     // is exactly the state this file was written against.

@@ -43,77 +43,48 @@ const { listUnpaidMilestones } = require('../services/billing/unpaid-milestones'
 const { getZonedParts } = require('../utils/working-days');
 const { isRenewalFiling } = require('../shared/instalment-service-names');
 const { createLogger } = require('../shared/logger');
+const { sentReminderTypes, recordDeliveredReminder } = require('../services/billing/payment-reminder-ledger');
 
 const logger = createLogger('payment-reminder');
 
 /**
- * One reminder for one unpaid milestone: make sure its ledger row exists, then dispatch under the
- * row lock and stamp sentAt. An unsent row of the same type (an earlier attempt reached nobody) is
- * the row this attempt reuses.
+ * One reminder for one unpaid milestone. Phase 1B: PaymentReminderLog is gone;
+ * a delivered reminder is an append-only AuditLog row (PAYMENT_REMINDER_SENT).
  * @returns {Promise<'sent'|'deduped'|'no-recipient'|'unconfirmed'>}
  */
 async function dispatchReminder({ application, milestone, dueDate }, reminderType, intendedDate, wordedAs) {
-    const unsent = await withoutTenantScope(() => prisma.paymentReminderLog.findFirst({
-        where: { applicationId: application.id, milestone, reminderType, sentAt: null },
-        select: { id: true },
-    }));
-    if (!unsent) {
-        try {
-            await withoutTenantScope(() => prisma.paymentReminderLog.create({
-                data: {
-                    applicationId: application.id,
-                    milestone,
-                    reminderType,
-                    intendedDate,
-                    organizationId: application.organizationId,
-                },
-            }));
-        } catch (err) {
-            if (err && err.code === 'P2002') { return 'deduped'; }
-            throw err;
-        }
+    const already = await withoutTenantScope(() => sentReminderTypes(prisma, application.id, milestone));
+    if (already.has(reminderType)) { return 'deduped'; }
+
+    const { recipients, delivered, lookupFailed } = await notifyApplicationParties(application.id, {
+        type: NotifyType.PAYMENT_REMINDER,
+        data: {
+            applicationNumber: application.applicationNumber,
+            milestone,
+            isRenewal: isRenewalFiling(application),
+            reminderType: wordedAs,
+            dueDate: dueDate.toISOString(),
+            intendedDate: new Date(intendedDate).toISOString(),
+        },
+        actionUrl: `/health/payments?app=${application.id}`,
+    });
+    if (delivered === 0) {
+        logger.warn(`[payment-reminder] ${reminderType} ${milestone} for ${application.applicationNumber} reached nobody (resent on a later sweep)`);
+        return recipients.length === 0 && !lookupFailed ? 'no-recipient' : 'unconfirmed';
     }
-
-    return withoutTenantScope(() => prisma.$transaction(async (tx) => {
-        const [row] = await tx.$queryRaw`
-            SELECT id FROM payment_reminder_logs
-            WHERE "applicationId" = ${application.id} AND milestone = ${milestone}
-              AND "reminderType" = ${reminderType} AND "sentAt" IS NULL
-            ORDER BY "createdAt" ASC
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED`;
-        if (!row) { return 'deduped'; }
-
-        const { recipients, delivered, lookupFailed } = await notifyApplicationParties(application.id, {
-            type: NotifyType.PAYMENT_REMINDER,
-            data: {
-                applicationNumber: application.applicationNumber,
-                milestone,
-                isRenewal: isRenewalFiling(application),
-                reminderType: wordedAs,
-                dueDate: dueDate.toISOString(),
-                intendedDate: new Date(intendedDate).toISOString(),
-            },
-            actionUrl: `/health/payments?app=${application.id}`,
-        }, { db: tx });
-        if (delivered === 0) {
-            logger.warn(`[payment-reminder] ${reminderType} ${milestone} for ${application.applicationNumber} reached nobody (sentAt left NULL; resent on a later sweep)`);
-            // Only an empty party list is "nobody to tell". A failed send or a failed lookup is
-            // not, and staff are not alerted for it. Nobody can mute this reminder (ruling 2026-10-08).
-            return recipients.length === 0 && !lookupFailed ? 'no-recipient' : 'unconfirmed';
-        }
-        await tx.paymentReminderLog.update({ where: { id: row.id }, data: { sentAt: new Date() } });
-        return 'sent';
-    }, { timeout: 30000 }));
+    await withoutTenantScope(() => recordDeliveredReminder(prisma, {
+        applicationId: application.id,
+        organizationId: application.organizationId,
+        milestone,
+        reminderType,
+        intendedDate,
+    }));
+    return 'sent';
 }
 
-/** The reminder types this milestone has actually delivered (sentAt stamped), whatever their intended day. */
+/** The reminder types this milestone has actually delivered, whatever their intended day. */
 async function sentTypes(applicationId, milestone) {
-    const rows = await withoutTenantScope(() => prisma.paymentReminderLog.findMany({
-        where: { applicationId, milestone, sentAt: { not: null } },
-        select: { reminderType: true },
-    }));
-    return new Set(rows.map((r) => r.reminderType));
+    return withoutTenantScope(() => sentReminderTypes(prisma, applicationId, milestone));
 }
 
 /**

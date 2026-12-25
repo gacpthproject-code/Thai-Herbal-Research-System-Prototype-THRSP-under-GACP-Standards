@@ -63,7 +63,6 @@ const CONFIG_SEEDS = [
   'seed-plants.js',
   'seed-wizard.js',
   'seed-receipt-sequences.js',
-  'seed-chart-of-accounts.js',
 ];
 
 // Sentinel counts — if ALL are non-zero the DB is already configured and we

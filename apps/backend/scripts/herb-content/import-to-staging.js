@@ -20,6 +20,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+function assertAiDraftImportAllowed(baseUrl) {
+    const env = String(process.env.NODE_ENV || '').toLowerCase();
+    const target = String(baseUrl || '').toLowerCase();
+    if (env === 'production' || /(?:^|[/.])(?:gacpth\.com|production)/.test(target) && !/staging/.test(target)) {
+        throw new Error('AI_DRAFT herb imports are blocked in production; import CITED or SSRU_VERIFIED content only');
+    }
+}
+
 const CODES = ['CANNABIS', 'TURMERIC', 'GINGER', 'BLACK_GALINGALE', 'PLAI', 'KRATOM'];
 
 function parseCookies(setCookieArr) {
@@ -38,6 +46,7 @@ async function main() {
     if (!assembledDir || !baseUrl || !providerId || !password) {
         throw new Error('usage: node import-to-staging.js <assembledDir> <baseUrl> <providerId> <password>');
     }
+    assertAiDraftImportAllowed(baseUrl);
     if (/gacpth\.com$/.test(new URL(baseUrl).hostname) && !/staging/.test(new URL(baseUrl).hostname)) {
         throw new Error(`SAFETY: refusing non-staging gacpth.com host "${baseUrl}" — AI_DRAFT content is staging-only until SSRU review`);
     }

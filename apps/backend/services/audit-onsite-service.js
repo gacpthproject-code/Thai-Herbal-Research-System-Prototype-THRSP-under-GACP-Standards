@@ -75,6 +75,7 @@ const { recordInspectionResult, tellPartiesOfInspectionResult } = require('./ins
 // exact same function (the choke point every cert-mint path crosses). See
 // services/onsite-evidence-gate.js and HARNESS_LOG.md.
 const { assertOnsiteEvidenceSufficient } = require('./onsite-evidence-gate');
+const { defaultNcSeverity } = require('./gacp-audit-integrity');
 const { DEFAULT_MIN_PHOTOS, CHECKLIST_TEMPLATE_2026, TEMPLATE_VERSION } = require('./onsite-checklist-template');
 const { ONSITE_AUDIT } = require('../config/business-rules');
 const { assertDecisionNotByReviewerAndInspector } = require('../shared/reviewer-inspector-separation');
@@ -796,6 +797,7 @@ async function submitChecklistItem(args) {
         photoIds = [],
         actorId = null,
         onlyDuringVisit = true,
+        ncSeverity = null,
         prisma = _resolvePrisma(),
     } = args;
 
@@ -804,6 +806,9 @@ async function submitChecklistItem(args) {
     if (!response) {throw new TypeError('submitChecklistItem: response required');}
     if (!['PASS', 'FAIL', 'NA'].includes(response)) {
         throw new TypeError(`submitChecklistItem: response must be PASS|FAIL|NA (got ${response})`);
+    }
+    if (ncSeverity != null && !['CRITICAL', 'MAJOR', 'MINOR'].includes(ncSeverity)) {
+        throw new TypeError(`submitChecklistItem: ncSeverity must be CRITICAL|MAJOR|MINOR (got ${ncSeverity})`);
     }
     if (!prisma) {throw new Error('submitChecklistItem: prisma client unavailable');}
 
@@ -821,6 +826,11 @@ async function submitChecklistItem(args) {
 
     return prisma.$transaction(async (tx) => {
         if (onlyDuringVisit) { await _assertVisitStillTheInspectors(tx, { applicationId: audit.applicationId, auditId, auditorId: actorId }); }
+        const resolvedNc = defaultNcSeverity({
+            response,
+            isCritical: templateItem.isCritical,
+            ncSeverity,
+        });
         const row = await tx.farmAuditChecklistItem.upsert({
             where: { auditId_itemCode: { auditId, itemCode } },
             create: {
@@ -831,12 +841,14 @@ async function submitChecklistItem(args) {
                 notes,
                 isCritical: templateItem.isCritical,
                 maxPoints: templateItem.maxPoints,
+                ncSeverity: resolvedNc,
                 recordedBy: actorId,
                 recordedAt: new Date(),
             },
             update: {
                 response,
                 notes,
+                ncSeverity: resolvedNc,
                 recordedBy: actorId,
                 recordedAt: new Date(),
             },

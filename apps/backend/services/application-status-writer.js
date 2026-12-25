@@ -1115,9 +1115,10 @@ async function writeApplicationStatus(args) {
         // witness would silently drop the workflowState stamp.
         holderScope = null,
     } = args;
-    // A certificate decision cannot commit without its trail (F-FINAL-APPROVAL-NO-AUDIT),
-    // so APPROVED is audit-required whatever the caller passed.
-    const auditRequired = args.auditRequired === true || toStatus === 'APPROVED';
+    // Phase 1B: every status transition, certification decision, and certificate
+    // issuance commits its audit row in the same transaction. `onAudit: false`
+    // remains the documented silence switch for callers that write their own row.
+    const auditRequired = onAudit !== false;
 
     if (!prisma) {throw new TypeError('writeApplicationStatus: prisma required');}
     if (!applicationId) {throw new TypeError('writeApplicationStatus: applicationId required');}

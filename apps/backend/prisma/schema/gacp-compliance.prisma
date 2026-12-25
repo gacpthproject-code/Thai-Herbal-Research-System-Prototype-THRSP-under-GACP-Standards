@@ -1,5 +1,5 @@
 // Domain: GACP Compliance Records
-// (Water source, growing media, seed source, fertilizer records, controlled environments)
+// (Water source, seed source, fertilizer records, controlled environments)
 
 // 1. WATER SOURCE - แหล่งน้ำ (GACP: ผลตรวจน้ำ)
 
@@ -40,46 +40,7 @@ model WaterSource {
   @@map("water_sources")
 }
 
-// 2. GROWING MEDIUM - วัสดุปลูก (Flexible input per GACP standard)
-
-model GrowingMedium {
-  id        String   @id @default(uuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // Relation to PlantingCycle
-  cycleId String
-  cycle   PlantingCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
-
-  // Medium Type (ประเภทวัสดุปลูก) - Free text per GACP standard requirement
-  mediumType String // SOIL(ดิน), COCO_PEAT(กาบมะพร้าว), ROCKWOOL(ร็อควูล),
-  // PERLITE(เพอร์ไลท์), HYDROPONIC(ไฮโดร), AEROPONIC(แอโร), MIX(ผสม), OTHER(อื่นๆ)
-
-  // Custom input for flexibility (ไม่ต้องล็อค)
-  customType String? // กรณีเลือก OTHER หรือต้องการระบุเพิ่ม
-
-  // Brand & Supplier (ยี่ห้อและแหล่งซื้อ)
-  brand           String?
-  supplierName    String?
-  supplierAddress String?
-
-  // Organic certification
-  isOrganic      Boolean @default(false)
-  organicCertUrl String? // เอกสารรับรองอินทรีย์ (ถ้ามี)
-
-  // Notes
-  notes String? @db.Text
-
-  // Tenancy (ADR-014, Phase 1)
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  @@index([cycleId])
-  @@index([organizationId])
-  @@map("growing_media")
-}
-
-// 3. SEED SOURCE - แหล่งที่มาพันธุ์พืช (GACP: เอกสารรับรอง + ภพ.4)
+// 2. SEED SOURCE - แหล่งที่มาพันธุ์พืช (GACP: เอกสารรับรอง + ภพ.4)
 
 model SeedSource {
   id        String   @id @default(uuid())

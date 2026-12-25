@@ -1072,22 +1072,9 @@ async function _postReversingJournalEntry({
     // wires `recordCreditNoteEntry`. Call signature mirrors
     // `recordPaymentEntry`: invoiceId, total, components, meta (with `tx`
     // for atomicity).
-    if (typeof journalEntryService.recordCreditNoteEntry === 'function') {
-        return journalEntryService.recordCreditNoteEntry(
-            originalInvoice.id,
-            total,
-            { subtotal, vat },
-            {
-                creditNoteId: creditNote.id,
-                creditNoteNumber: creditNote.creditNoteNumber,
-                invoiceNumber: originalInvoice.invoiceNumber,
-                serviceType: originalInvoice.serviceType,
-                organizationId: creditNote.organizationId,
-                createdBy: actor?.id || 'SYSTEM',
-                tx,
-            },
-        );
-    }
+    // Phase 1B: JournalEntry is gone. Credit-note POST still freezes the
+    // document; books are kept outside this system.
+    return { skipped: true, reason: 'ACCOUNTING_DECOUPLED' };
 
     // Fallback — the journal-entry-service has not yet been extended with
     // recordCreditNoteEntry. We log a structured marker so the next batch

@@ -347,66 +347,6 @@ model AuditChecklist {
   @@index([isDeleted])
   @@index([organizationId])
   @@map("audit_checklists")
-
-  /// ผลรายลักษณะพื้นที่ของการตรวจครั้งนี้ (operator 2026-09-11 — M4)
-  scopeResults AuditScopeResult[]
-}
-
-// MEETING ROOM MODEL (Provider Feature Phase 3 — VDO Call)
-
-model MeetingRoom {
-  id        String   @id @default(uuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // Reference
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id])
-
-  // Meeting Details
-  roomName    String
-  roomUrl     String // Jitsi/Zoom/Google Meet URL
-  provider    String   @default("JITSI") // JITSI, ZOOM, GOOGLE_MEET, CUSTOM
-  scheduledAt DateTime
-  duration    Int      @default(60) // Minutes
-
-  // Participants (Wave A Phase 18 — host name was denormalized;
-  // now a proper relation. Display name comes from `host.firstName` +
-  // lastName composed server-side.)
-  hostId         String
-  host           User   @relation("MeetingRoomHost", fields: [hostId], references: [id])
-  participantIds Json // Array of user IDs
-
-  // Status
-  status       String    @default("SCHEDULED") // SCHEDULED, ACTIVE, COMPLETED, CANCELLED
-  startedAt    DateTime?
-  endedAt      DateTime?
-  recordingUrl String?
-
-  // Notes
-  notes String? @db.Text
-
-  // Audit
-  createdBy String?
-
-  // Soft delete (Wave A Phase 15)
-  isDeleted    Boolean   @default(false)
-  deletedAt    DateTime?
-  deletedBy    String?
-  deleteReason String?
-
-  // Tenancy (ADR-014, Phase 1)
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  @@index([applicationId])
-  @@index([scheduledAt])
-  @@index([status])
-  @@index([isDeleted])
-  @@index([organizationId])
-  // DB-06: index FK column
-  @@index([hostId])
-  @@map("meeting_rooms")
 }
 
 // A special holiday an admin added (operator order 32, 2026-10-07). APPEND-ONLY (trigger in

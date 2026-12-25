@@ -210,13 +210,11 @@ model Application {
   revisionDeadline     RevisionDeadline?
   scopeOfWorks         ScopeOfWork[]
   auditChecklists      AuditChecklist[]
-  meetingRooms         MeetingRoom[]
   paymentTransactions  PaymentTransaction[]
   comments             ApplicationComment[]
   workActivities       WorkActivity[]
   documents            ApplicationDocument[]
   waiverReopenRequests WaiverReopenRequest[]
-  paymentReminderLogs  PaymentReminderLog[]
   // R2 M3 — per-stage correction round ledger (append-only, FINAL ข้อ 2/4)
   correctionRounds     CorrectionRound[]
   // R2 M7 — append-only submitted-formData history per correction round (D-6)
@@ -256,6 +254,8 @@ model Application {
   // — declared here so `prisma migrate diff` (schema vs migrations) is drift-free.
   @@index([status, isDeleted], map: "applications_status_isDeleted_idx")
   @@index([healthId, isDeleted, status], map: "applications_healthId_isDeleted_status_idx")
+  @@index([organizationId, status], map: "applications_organizationId_status_idx")
+  @@index([status, updatedAt(sort: Desc)], map: "applications_status_updatedAt_idx")
   @@index([workflowHistory], type: Gin, map: "applications_workflowHistory_gin_idx")
   // DB-06: index FK column
   @@index([standardCode])

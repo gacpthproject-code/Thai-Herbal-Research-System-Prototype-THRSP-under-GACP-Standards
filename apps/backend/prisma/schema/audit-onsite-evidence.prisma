@@ -1,3 +1,9 @@
+enum NonConformitySeverity {
+  CRITICAL
+  MAJOR
+  MINOR
+}
+
 // Domain: Onsite Audit Evidence Capture (cert-integrity fix, Phase B, 2026-08-16)
 //
 // Provisions the two models onsite-evidence-gate.js and audit-onsite-service.js
@@ -45,6 +51,10 @@ model FarmAuditChecklistItem {
 
   isCritical Boolean
   maxPoints  Int
+
+  /// Open CRITICAL blocks certificate issuance. Open MAJOR requires CAR closure
+  /// (the FAIL must be re-recorded as PASS/NA) before a certificate may mint.
+  ncSeverity NonConformitySeverity?
 
   // Bare actor-id column (matches createdBy/updatedBy/recordedBy convention
   // throughout this schema) — not a formal User relation.
@@ -241,40 +251,4 @@ model GpsVerificationLog {
   @@index([entityType, entityId])
   @@index([organizationId])
   @@map("gps_verification_logs")
-}
-
-/// ผลการตรวจ **รายลักษณะพื้นที่** ของงานตรวจหนึ่งครั้ง
-///
-/// operator 2026-09-11: ผลต้องแยกตามลักษณะพื้นที่ และผ่านบางลักษณะก็ออกใบเฉพาะที่ผ่าน (M4)
-///
-/// `AuditChecklist` เป็นหนึ่งแถวต่อหนึ่งคำขอ — ผู้ตรวจคนเดียว คะแนนเดียว สถานะเดียว และ
-/// แบบประเมินเป็นต่อ**ชนิดพืช** ไม่มีมิติลักษณะพื้นที่ · การยัดผลสามลักษณะลงแถวเดียว
-/// แปลว่าต้องเข้ารหัสไว้ใน JSON ซึ่งอ่านกลับเป็นเงื่อนไขไม่ได้ · หนึ่งแถวต่อหนึ่งลักษณะ
-/// ทำให้ "ผ่านอะไรบ้าง" เป็นคำถามที่ฐานตอบได้ และเป็นสิ่งที่ `CertificateScope` ชี้กลับมาหา
-model AuditScopeResult {
-  id        String   @id @default(uuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  auditId String
-  audit   AuditChecklist @relation(fields: [auditId], references: [id])
-
-  /// OUTDOOR | GREENHOUSE | INDOOR — ต้องเป็นลักษณะที่คำขอประกาศไว้เท่านั้น
-  /// (บังคับใน services/audit-scope-results.js ไม่ใช่ที่ฐาน เพราะรายการที่ประกาศ
-  ///  อยู่ใน formData ของคำขอ ซึ่ง constraint ระดับคอลัมน์เอื้อมไม่ถึง)
-  areaType String
-
-  /// PASS | FAIL | CAR_REQUIRED — CAR_REQUIRED คือ "ต้องแก้ก่อน" ยังไม่ใช่ผ่านและยังไม่ใช่ตก
-  result String
-
-  score Float?
-  notes String? @db.Text
-
-  decidedAt DateTime
-  /// bare actor-id ตามแบบเดียวกับ recordedBy/createdBy ทั้ง schema นี้
-  decidedBy String
-
-  @@unique([auditId, areaType])
-  @@index([auditId])
-  @@map("audit_scope_results")
 }

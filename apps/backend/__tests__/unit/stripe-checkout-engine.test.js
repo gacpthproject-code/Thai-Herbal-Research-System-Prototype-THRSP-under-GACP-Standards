@@ -564,22 +564,9 @@ describe('checkout-settlement-service — the atomic settle', () => {
         expect(Object.keys(orderUpdate).sort()).toEqual(['settledAt', 'status']);
         expect(orderUpdate.settledAt).toBeInstanceOf(Date);
 
-        // One-fee journal entry: full cash in, service fee + VAT, atomically
-        // via the tx handle.
-        const [invoiceId, amount, components, meta] = mockRecordPaymentEntry.mock.calls[0];
-        expect(invoiceId).toBe('inv-1');
-        expect(amount).toBe(5885);
-        // `platformFee` carries the whole ค่าบริการ since 2026-09-11, and no
-        // `stateFee` is passed at all since 2026-09-29 (operator: DTAM is settled
-        // offline in the company's own accounts) — the money (5,885) never moved.
-        expect(components).toEqual({ platformFee: 5500, vat: 385 });
-        expect(components.platformFee + components.vat).toBe(amount);
-        expect(meta.tx).toBe(mockDb);
-        // Settlement provenance (Task 3 carry-forward #2): sourceId MUST be
-        // non-null — it's the key the partial unique index
-        // journal_entries_settlement_once guards.
-        expect(meta.sourceType).toBe('CHECKOUT_SETTLEMENT');
-        expect(meta.sourceId).toBe('co-1');
+        // Phase 1B: settlement no longer posts JournalEntry / CheckoutDocument.
+        expect(mockRecordPaymentEntry).not.toHaveBeenCalled();
+        expect(mockDb.checkoutDocument.create).not.toHaveBeenCalled();
 
         // Bounded transaction — SETTLEMENT config, not Prisma's 5s default.
         expect(mockDb.__txOpts).toEqual({
@@ -594,17 +581,11 @@ describe('checkout-settlement-service — the atomic settle', () => {
         // longer pays DTAM and the company no longer collects as its agent, so
         // the disbursal receipt is retired and the company's tax invoice now
         // covers the WHOLE ค่าบริการ.
-        const docTypes = mockDb.checkoutDocument.create.mock.calls.map((c) => c[0].data.documentType).sort();
-        expect(docTypes).toEqual(['PLATFORM_TAX_INVOICE']);
-        const taxDoc = mockDb.checkoutDocument.create.mock.calls
-            .map((c) => c[0].data).find((d) => d.documentType === 'PLATFORM_TAX_INVOICE');
-        expect(taxDoc.payload.issuerName).toContain('พรีดิกทีฟ เอไอ โซลูชัน');
-        expect(taxDoc.payload.vat).toMatchObject({ rate: 0.07 });
-        // The document totals the FULL charge, and the VAT base is the whole
-        // ค่าบริการ — the platform_fee_net column alone (no DTAM portion is added
-        // in since 2026-09-29).
-        expect(taxDoc.payload.total).toBe(String(order.totalPayableAmount));
-        expect(taxDoc.payload.vat.base).toBe(String(Number(order.platformFeeNet)));
+        expect(mockDb.checkoutDocument.create).not.toHaveBeenCalled();
+        expect(mockRecordPaymentEntry).not.toHaveBeenCalled();
+        const inv = mockDb.invoice.update.mock.calls[0][0].data;
+        expect(inv.receiptNumber).toBeTruthy();
+        expect(inv.receiptStatus).toBe('ISSUED');
 
         // The workflow unlock: M1 → the dispatcher-1 queue state, SYSTEM actor.
         const statusArgs = mockWriteStatus.mock.calls[0][0];

@@ -1,6 +1,7 @@
 /**
  * Seed Certification Standards Data
- * Seeds FDA, WHO, ASEAN, and Thai GACP standards into the database
+ * Seeds WHO, ASEAN, and Thai GACP standards into the database.
+ * US FDA / FSMA is out of contract scope and is deactivated if present.
  * 
  * Run: node prisma/seed-standards.js
  */
@@ -24,23 +25,6 @@ const STANDARDS = [
             { category: 'CONTAMINANT', name: 'Pesticide Residues', nameTH: 'สารตกค้างกำจัดศัตรูพืช', description: 'No detection of prohibited pesticides. Limits for others must comply with WHO/FAO Codex Alimentarius.', isRequired: true },
             { category: 'PROCESS', name: 'Drying Protocols', nameTH: 'กระบวนการตากแห้ง', description: 'Must prevent mycotoxin formation (Aflatoxins < 20 ppb). Controlled humidity and temperature records required.', isRequired: true },
             { category: 'DOCUMENTATION', name: 'Batch Traceability', nameTH: 'การตรวจสอบย้อนกลับรุ่นผลิต', description: 'Full traceability from seed source to final harvest batch with unique batch numbering.', isRequired: true },
-        ],
-    },
-    {
-        code: 'FDA',
-        name: 'US FDA',
-        nameTH: 'มาตรฐาน FDA สหรัฐอเมริกา',
-        description: 'US Food and Drug Administration - FSMA & cGMP (21 CFR Part 111)',
-        version: 'CFR-21-111',
-        isActive: true,
-        sortOrder: 2,
-        logoUrl: null,
-        targetMarket: 'USA',
-        requirements: [
-            { category: 'SAFETY', name: 'Food Safety Plan (HACCP)', nameTH: 'แผนความปลอดภัยอาหาร (HACCP)', description: 'Must have a written Food Safety Plan including Hazard Analysis and Critical Control Points.', isRequired: true },
-            { category: 'FACILITY', name: 'Sanitary Facilities', nameTH: 'สถานที่มีสุขอนามัย', description: 'Toilet and hand-washing facilities must be readily accessible and separate from production areas.', isRequired: true },
-            { category: 'PROCESS', name: 'Water Quality', nameTH: 'คุณภาพน้ำ', description: 'Water used for irrigation and washing must be EPA-compliant for microbial quality (E. coli limits).', isRequired: true },
-            { category: 'DOCUMENTATION', name: 'Foreign Supplier Verification Program (FSVP)', nameTH: 'โปรแกรมตรวจสอบผู้จัดหาต่างประเทศ', description: 'Records demonstrating compliance with FSVP requirements for exporters to US.', isRequired: true },
         ],
     },
     {
@@ -79,6 +63,11 @@ const STANDARDS = [
 
 async function seedStandards() {
     console.log('Seeding Certification Standards...');
+
+    await prisma.certificationStandard.updateMany({
+        where: { code: 'FDA' },
+        data: { isActive: false },
+    });
 
     for (const standardData of STANDARDS) {
         const { requirements, ...standard } = standardData;

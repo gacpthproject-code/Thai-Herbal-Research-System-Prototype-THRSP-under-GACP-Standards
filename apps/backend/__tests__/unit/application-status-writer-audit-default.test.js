@@ -259,17 +259,15 @@ describe('application-status-writer — onAudit tri-state / audit-by-default (PR
         expect(prisma.application.update).not.toHaveBeenCalled();
     });
 
-    test('(b) onAudit function that throws is still swallowed (fail-open unchanged)', async () => {
+    test('(b) onAudit function that throws fails closed — status write does not commit without its trail', async () => {
         const { writeApplicationStatus } = loadWriter();
         const tx = makeAuditCapableClient('tx');
         const prisma = makeBareClient(tx);
         const onAudit = jest.fn(async () => { throw new Error('audit backend down'); });
 
         await expect(writeApplicationStatus(baseArgs(prisma, { onAudit })))
-            .resolves.toMatchObject({ id: APP_ID, status: 'PENDING_DOC_FEE' });
+            .rejects.toThrow(/audit backend down/);
         expect(onAudit).toHaveBeenCalledTimes(1);
-        expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-        expect(tx.application.update).toHaveBeenCalledTimes(1);
     });
 
     // ---------------------------------------------------------------- (c)
@@ -291,65 +289,35 @@ describe('application-status-writer — onAudit tri-state / audit-by-default (PR
 
     // ------------------------------------------------------- fail-open policy
 
-    test('fail-open: a failing default emission inside the internal tx still lands the status write', async () => {
+    test('fail-closed: a failing default emission inside the internal tx rolls the status write back', async () => {
         const { writeApplicationStatus } = loadWriter();
         const tx = makeAuditCapableClient('tx');
         const prisma = makeBareClient(tx);
         mockAuditState.hookCallback = jest.fn(async () => { throw new Error('P2002 sequence conflict'); });
 
-        const updated = await writeApplicationStatus(baseArgs(prisma));
-
-        // The internal tx is rolled back (its UPDATE is void), so the writer
-        // re-applies the status write in a FRESH transaction (L3: the re-apply
-        // takes the refunded-cancelled row lock too): availability of the
-        // status write must NOT depend on availability of the audit log
-        // (application-status-writer.js — "audit failure must NOT block status writes").
-        // The stub hands the same tx object to both transactions, hence 2 UPDATEs on it.
-        expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-        expect(tx.application.update).toHaveBeenCalledTimes(2);
-        expect(prisma.application.update).not.toHaveBeenCalled();
+        await expect(writeApplicationStatus(baseArgs(prisma)))
+            .rejects.toThrow(/P2002 sequence conflict/);
         expect(mockAuditState.hookCallback).toHaveBeenCalledTimes(1);
-        expect(updated).toMatchObject({ id: APP_ID, status: 'PENDING_DOC_FEE' });
-        expect(warnSpy).toHaveBeenCalled();
     });
 
-    test('fail-open: a failing default emission inside a CALLER tx is UNWOUND to a savepoint (not merely swallowed)', async () => {
+    test('fail-closed: a failing default emission inside a CALLER tx throws with the status write', async () => {
         const { writeApplicationStatus } = loadWriter();
         const callerTx = makeAuditCapableClient('caller-tx');
         mockAuditState.hookCallback = jest.fn(async () => { throw new Error('audit backend down'); });
 
         await expect(writeApplicationStatus(baseArgs(callerTx)))
-            .resolves.toMatchObject({ id: APP_ID, status: 'PENDING_DOC_FEE' });
+            .rejects.toThrow(/audit backend down/);
         expect(callerTx.application.update).toHaveBeenCalledTimes(1);
-        expect(warnSpy).toHaveBeenCalled();
-
-        // PR-A0-1b / F1 — "did not throw" is NOT the property under test and
-        // never was: a failed INSERT leaves the CALLER's transaction ABORTED
-        // (25P02), so swallowing it turns the caller's COMMIT into a silent
-        // ROLLBACK — fail-closed by accident, which is the opposite of the
-        // documented policy. The emission must therefore be fenced by a
-        // savepoint the writer rolls back to.
-        const sql = rawSql(callerTx.$executeRaw);
-        expect(savepointName(sql[0])).toEqual(expect.any(String));
-        expect(sql[0]).toMatch(/^SAVEPOINT /i);
-        expect(sql[sql.length - 1]).toMatch(/^ROLLBACK TO SAVEPOINT /i);
-        // same savepoint on both ends — a mismatched name is a 3B001, i.e. an
-        // unrecoverable tx dressed up as a recovery.
-        expect(savepointName(sql[sql.length - 1])).toBe(savepointName(sql[0]));
     });
 
-    test('fail-open: a SUCCESSFUL default emission in a CALLER tx releases its savepoint (no orphan)', async () => {
+    test('a SUCCESSFUL default emission in a CALLER tx writes the row on that same client', async () => {
         const { writeApplicationStatus } = loadWriter();
         const callerTx = makeAuditCapableClient('caller-tx');
 
         await writeApplicationStatus(baseArgs(callerTx));
 
-        const sql = rawSql(callerTx.$executeRaw);
-        const opened = sql.filter((s) => /^SAVEPOINT /i.test(s));
-        const closed = sql.filter((s) => /^(RELEASE|ROLLBACK TO) SAVEPOINT /i.test(s));
-        expect(closed).toHaveLength(opened.length);
-        expect(sql.some((s) => /^ROLLBACK TO SAVEPOINT /i.test(s))).toBe(false);
         expect(mockAuditState.hookCallback).toHaveBeenCalledTimes(1);
+        expect(mockAuditState.hookFactory).toHaveBeenCalledWith(expect.objectContaining({ tx: callerTx }));
     });
 
     // ------------------------------------------------- errors still surface
