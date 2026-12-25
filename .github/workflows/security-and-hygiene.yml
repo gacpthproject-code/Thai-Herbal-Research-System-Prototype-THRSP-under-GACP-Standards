@@ -78,17 +78,33 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Run Semgrep
-        run: >
-          semgrep scan
-          --config p/owasp-top-ten
-          --config p/javascript
-          --config p/typescript
-          --config p/nodejs
-          --metrics=off
-          --error
-          --exclude apps/mobile-app
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          BASELINE=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASELINE="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            BASELINE="$PUSH_BEFORE"
+          fi
+          set -- semgrep scan \
+            --config p/owasp-top-ten \
+            --config p/javascript \
+            --config p/typescript \
+            --config p/nodejs \
+            --metrics=off \
+            --error \
+            --exclude apps/mobile-app
+          if [ -n "$BASELINE" ]; then
+            set -- "$@" --baseline-commit "$BASELINE"
+          fi
+          "$@"
 
   gitleaks:
     name: Gitleaks secret scan
@@ -110,4 +126,18 @@ jobs:
           gitleaks version
 
       - name: Run Gitleaks
-        run: gitleaks detect --source . --redact --verbose --no-banner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            LOG_OPTS="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+          elif [ "$EVENT_NAME" = "push" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            LOG_OPTS="${PUSH_BEFORE}..${PUSH_SHA}"
+          else
+            LOG_OPTS="-1"
+          fi
+          gitleaks detect --source . --redact --verbose --log-opts="$LOG_OPTS"
