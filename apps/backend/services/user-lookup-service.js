@@ -69,13 +69,14 @@
 const crypto = require('crypto');
 const { prisma } = require('./prisma-database');
 const { computeLookupHmac } = require('../utils/field-encryption');
+const { hmacLookupEnabled } = require('./auth/identity-lookup-columns');
 
 // H-4 Phase 1 (RFC docs/handoffs/H-4-national-id-hmac-migration-rfc.md):
 // when `AUTH_LOOKUP_USE_HMAC === 'true'` the lookup switches from the legacy
 // raw-SHA-256 `*Hash` columns to the keyed-HMAC `*Hmac` columns. With the flag
 // OFF (default) this helper is byte-for-byte the current behaviour.
 function useHmacLookup() {
-    return process.env.AUTH_LOOKUP_USE_HMAC === 'true';
+    return hmacLookupEnabled();
 }
 
 /**

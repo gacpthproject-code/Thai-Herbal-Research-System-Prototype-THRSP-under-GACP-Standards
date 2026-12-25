@@ -46,6 +46,17 @@ try {
     process.exit(1);
 }
 
+// AUTH_LOOKUP_USE_HMAC defaults ON in production/staging. Refuse boot when the
+// keyed-HMAC secret is missing or shorter than 32 bytes.
+const { assertAuthLookupHmacReady } = require('./services/auth/identity-lookup-columns');
+try {
+    assertAuthLookupHmacReady();
+} catch (error) {
+    console.error('STARTUP FAILED - AUTH_LOOKUP HMAC secret guard error');
+    console.error(error.message);
+    process.exit(1);
+}
+
 // Error tracking (Sentry) — re-added 2026-10-02 by operator decision, with PII
 // scrubbing. Off unless SENTRY_DSN is set; with no DSN the SDK is never loaded.
 // Initialised here, before Express is required, so the SDK can instrument it.
@@ -153,8 +164,26 @@ app.use(attachClientIp);
 app.use(require('./middleware/service-availability'));
 
 // Security Hardening
+// Production/staging CSP is helmet's locked-down default (no 'unsafe-eval',
+// no localhost). Dev/test keep CSP off so local tooling is not blocked.
+// Page-level CSP lives in the Next.js middleware; this header covers API
+// responses only, so the two layers do not emit conflicting CSPs.
 app.use(helmet({
-    contentSecurityPolicy: exposesDebugSurfaces ? false : undefined,
+    contentSecurityPolicy: exposesDebugSurfaces ? false : {
+        useDefaults: true,
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'"],
+            imgSrc: ["'self'", 'data:'],
+            connectSrc: ["'self'"],
+            fontSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            frameAncestors: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+        },
+    },
     crossOriginEmbedderPolicy: exposesDebugSurfaces ? false : undefined,
 }));
 

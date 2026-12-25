@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { prisma } = require('./prisma-database');
 const { withoutTenantScope } = require('./tenant-context');
 const { computeLookupHmac } = require('../utils/field-encryption');
+const { hmacLookupEnabled } = require('./auth/identity-lookup-columns');
 const { resolveCanonicalIdForWrite } = require('../shared/fk-token');
 const {
     CANONICAL_ROLES,
@@ -42,7 +43,7 @@ function hashProviderId(providerId) {
 // written on create when `AUTH_LOOKUP_USE_HMAC === 'true'`. Returns null when
 // the flag is off so the create payload omits the column (unchanged behaviour).
 function providerIdHmacForCreate(providerId) {
-    if (!providerId || process.env.AUTH_LOOKUP_USE_HMAC !== 'true') {
+    if (!providerId || !hmacLookupEnabled()) {
         return null;
     }
     return computeLookupHmac(providerId);
@@ -370,7 +371,7 @@ async function listAuditorsForScheduler(organizationWhere = {}) {
  */
 async function findProviderForLoginByHash(providerIdLookup) {
     if (!providerIdLookup) {return null;}
-    const col = process.env.AUTH_LOOKUP_USE_HMAC === 'true' ? 'providerIdHmac' : 'providerIdHash';
+    const col = hmacLookupEnabled() ? 'providerIdHmac' : 'providerIdHash';
     return prisma.user.findFirst({
         where: {
             [col]: providerIdLookup,

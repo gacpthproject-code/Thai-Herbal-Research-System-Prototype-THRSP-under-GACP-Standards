@@ -8,6 +8,8 @@
 
 const { createLogger } = require('../shared/logger');
 const { readStorageProvider, VALID_STORAGE_PROVIDERS } = require('./storage-provider');
+const { assertAuthLookupHmacReady } = require('../services/auth/identity-lookup-columns');
+const { assertPortalJwtSecrets, isWeakJwtSecret } = require('./jwt-security');
 const logger = createLogger('env-validator');
 
 const PRODUCTION_REQUIRED = [
@@ -60,6 +62,7 @@ function validateSentryDsn(raw = process.env.SENTRY_DSN) {
 function validateEnvironment(nodeEnv = process.env.NODE_ENV || 'development') {
   const isDevelopment = nodeEnv === 'development' || nodeEnv === 'test';
   const isProduction = nodeEnv === 'production';
+  const isDeployed = isProduction || nodeEnv === 'staging';
 
   const result = {
     isValid: true,
@@ -99,15 +102,24 @@ function validateEnvironment(nodeEnv = process.env.NODE_ENV || 'development') {
       result.errors.push(`ENCRYPTION_KEY must be at least 32 chars (current: ${encryptionKey.length})`);
     }
 
-    if (healthJwtSecret && healthJwtSecret.length < 32) {
-      result.warnings.push(
-        `Health JWT secret is shorter than 32 chars (${healthJwtSecret.length}).`,
+    if (healthJwtSecret && isWeakJwtSecret(healthJwtSecret)) {
+      result.isValid = false;
+      result.errors.push(
+        'CRITICAL: HEALTH_JWT_SECRET (or JWT_SECRET) is weak, a placeholder, or shorter than 32 bytes.',
       );
     }
 
-    if (providerJwtSecret && providerJwtSecret.length < 32) {
-      result.warnings.push(
-        `Provider JWT secret is shorter than 32 chars (${providerJwtSecret.length}).`,
+    if (providerJwtSecret && isWeakJwtSecret(providerJwtSecret)) {
+      result.isValid = false;
+      result.errors.push(
+        'CRITICAL: PROVIDER_JWT_SECRET (or DTAM_JWT_SECRET) is weak, a placeholder, or shorter than 32 bytes.',
+      );
+    }
+
+    if (healthJwtSecret && providerJwtSecret && healthJwtSecret === providerJwtSecret) {
+      result.isValid = false;
+      result.errors.push(
+        'CRITICAL: HEALTH_JWT_SECRET and PROVIDER_JWT_SECRET must be distinct in production.',
       );
     }
 
@@ -131,6 +143,21 @@ function validateEnvironment(nodeEnv = process.env.NODE_ENV || 'development') {
     const redisUrl = process.env.REDIS_URL;
     if (redisUrl && !redisUrl.startsWith('redis://')) {
       result.warnings.push('REDIS_URL format should start with redis://');
+    }
+  }
+
+  if (isDeployed) {
+    try {
+      assertPortalJwtSecrets({ ...process.env, NODE_ENV: nodeEnv });
+    } catch (error) {
+      result.isValid = false;
+      result.errors.push(error.message);
+    }
+    try {
+      assertAuthLookupHmacReady({ ...process.env, NODE_ENV: nodeEnv });
+    } catch (error) {
+      result.isValid = false;
+      result.errors.push(error.message);
     }
   }
 
@@ -205,7 +232,7 @@ function logValidationResults(result) {
     logger.info('Environment is valid with warnings.\n');
   }
 
-  if (!isValid && mode === 'production') {
+  if (!isValid && (mode === 'production' || mode === 'staging')) {
     throw new Error(`Environment validation failed:\n${errors.join('\n')}`);
   }
 }

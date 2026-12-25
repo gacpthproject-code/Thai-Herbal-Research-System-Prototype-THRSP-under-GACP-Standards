@@ -1,0 +1,113 @@
+name: Security and Hygiene
+
+# Phase 1 (overhaul): knip is report-only so parallel deletion PRs are not
+# blocked by unused-export noise. Flip KNIP_BLOCKING to true (repo variable
+# or the env default below) in Phase 2 to make knip fail the workflow.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24.x'
+  # Phase 1 default: report-only. Set the repository variable KNIP_BLOCKING=true
+  # (Settings → Secrets and variables → Actions → Variables) to fail on findings.
+  KNIP_BLOCKING: ${{ vars.KNIP_BLOCKING || 'false' }}
+
+jobs:
+  knip:
+    name: Knip dead-code report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run knip
+        id: knip
+        continue-on-error: ${{ env.KNIP_BLOCKING != 'true' }}
+        run: |
+          set +e
+          pnpm exec knip --reporter compact > knip-report.txt 2>&1
+          status=$?
+          set -e
+          echo "----- knip summary -----"
+          if [ -s knip-report.txt ]; then
+            cat knip-report.txt
+          else
+            echo "knip found no unused files, exports, or dependencies."
+          fi
+          echo "------------------------"
+          if [ "$KNIP_BLOCKING" = "true" ]; then
+            exit "$status"
+          fi
+          echo "knip Phase 1: report-only (KNIP_BLOCKING=${KNIP_BLOCKING}); exit ${status} is not blocking."
+          exit 0
+
+      - name: Upload knip report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: knip-report
+          path: knip-report.txt
+          if-no-files-found: ignore
+
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        run: >
+          semgrep scan
+          --config p/owasp-top-ten
+          --config p/javascript
+          --config p/typescript
+          --config p/nodejs
+          --metrics=off
+          --error
+          --exclude apps/mobile-app
+
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # CLI install avoids the gitleaks-action license requirement on private orgs.
+      - name: Install Gitleaks
+        env:
+          GITLEAKS_VERSION: 8.24.3
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          sudo mv gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks
+        run: gitleaks detect --source . --redact --verbose --no-banner

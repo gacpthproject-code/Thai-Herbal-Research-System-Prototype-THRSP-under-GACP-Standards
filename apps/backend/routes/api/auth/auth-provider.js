@@ -9,6 +9,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const providerUserService = require('../../../services/provider-user-service');
+const { hmacLookupEnabled } = require('../../../services/auth/identity-lookup-columns');
 const jwtConfig = require('../../../config/jwt-security');
 const { MFA_SETUP_TICKET_TTL_SECONDS } = require('../../../middleware/mfa-setup-guard');
 const { auditLogger, AuditCategory } = require('../../../middleware/audit-logger');
@@ -72,7 +73,7 @@ router.post('/login', validate(providerLoginSchema), async (req, res) => {
         // flag ON it is the keyed HMAC (computeLookupHmac) resolving the
         // `providerIdHmac` column. The service-side query column is selected by
         // the SAME flag so writer + reader never drift.
-        const useHmac = process.env.AUTH_LOOKUP_USE_HMAC === 'true';
+        const useHmac = hmacLookupEnabled();
         const providerIdLookup = useHmac
             ? computeLookupHmac(cleanProviderId)
             : crypto.createHash('sha256').update(cleanProviderId).digest('hex');
