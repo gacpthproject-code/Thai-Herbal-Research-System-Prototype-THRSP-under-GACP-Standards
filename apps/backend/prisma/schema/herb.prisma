@@ -9,6 +9,13 @@
 //   HerbSpecies        = 6 แถวหลัก (หนึ่งฐานต่อสมุนไพรหนึ่งชนิด)
 //   HerbKnowledgeEntry  = รายการองค์ความรู้ (≥300/ฐาน countable ต่อ herbCode)
 
+enum HerbVerificationStatus {
+  AI_DRAFT
+  CITED
+  SSRU_VERIFIED
+  REJECTED
+}
+
 model HerbSpecies {
   id        String   @id @default(uuid())
   uuid      String   @unique @default(uuid())
@@ -22,6 +29,17 @@ model HerbSpecies {
   scientificName String?
   familyName     String?
 
+  // WHO GACP §2.1.2 botanical taxonomy (optional; scientificName remains the
+  // display string already seeded).
+  genus            String?
+  species          String?
+  subspecies       String?
+  author           String?
+  thaiName         String?
+  partUsed         String?
+  pharmacopoeiaRef String?
+  activeMarkers    String?
+
   // Classification
   isPrimary    Boolean @default(false) // กัญชา = สมุนไพรหลัก
   isControlled Boolean @default(false) // มีกรอบกฎหมายควบคุม (กัญชา, กระท่อม)
@@ -32,6 +50,7 @@ model HerbSpecies {
   isActive  Boolean @default(true)
 
   entries HerbKnowledgeEntry[]
+  entriesBySpeciesId HerbKnowledgeEntry[] @relation("HerbKnowledgeSpeciesId")
 
   @@index([isActive])
   @@map("herb_species")
@@ -46,6 +65,11 @@ model HerbKnowledgeEntry {
   herbCode String
   species  HerbSpecies @relation(fields: [herbCode], references: [code], onDelete: Cascade, onUpdate: Cascade)
 
+  /// HerbSpecies.id — populated alongside herbCode so coverage queries can
+  /// index (speciesId, verificationStatus) as specified for Phase 1B.
+  speciesId String?
+  speciesById HerbSpecies? @relation("HerbKnowledgeSpeciesId", fields: [speciesId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
   // Knowledge category (หนึ่งรายการ = หนึ่ง record ที่นับเข้า KPI ≥300)
   category String // VARIETY | ACTIVE_COMPOUND | CULTIVATION | HARVEST | PROCESSING | DISEASE | LEGAL | GENERAL
   title    String
@@ -59,8 +83,18 @@ model HerbKnowledgeEntry {
   sortOrder Int     @default(0)
   isActive  Boolean @default(true)
 
+  verificationStatus HerbVerificationStatus @default(AI_DRAFT)
+  verifiedBy         String?
+  verifiedAt         DateTime?
+  sourceDoc          String?
+  sourceUrl          String?
+  accessedAt         DateTime?
+  contentHash        String?
+
   @@index([herbCode])
   @@index([category])
   @@index([herbCode, category])
+  @@index([speciesId, verificationStatus], map: "herb_knowledge_entries_speciesId_verificationStatus_idx")
+  @@index([herbCode, verificationStatus], map: "herb_knowledge_entries_herbCode_verificationStatus_idx")
   @@map("herb_knowledge_entries")
 }

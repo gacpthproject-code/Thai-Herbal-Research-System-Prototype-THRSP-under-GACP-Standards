@@ -88,18 +88,13 @@ test('(a) a fresh settle writes the allocated number into the invoice receipt co
   expect(orderData.settledAt.getTime()).toBe(data.receiptIssuedAt.getTime());
 });
 
-test('(b) the invoice receiptNumber and the checkout_documents documentNumber are ONE number', async () => {
+test('(b) the invoice receiptNumber is the settlement document number; CheckoutDocument is gone', async () => {
   await svc.settleFromPaymentIntent({ paymentIntent: SUCCEEDED, eventId: 'evt_1' });
 
-  expect(tx.checkoutDocument.create).toHaveBeenCalledTimes(1);
-  const doc = tx.checkoutDocument.create.mock.calls[0][0].data;
+  expect(tx.checkoutDocument.create).not.toHaveBeenCalled();
   const inv = tx.invoice.update.mock.calls[0][0].data;
-  expect(doc.documentType).toBe('PLATFORM_TAX_INVOICE');
-  expect(doc.documentNumber).toBe('N1');
-  expect(inv.receiptNumber).toBe(doc.documentNumber);
-  expect(doc.payload.documentNumber).toBe(inv.receiptNumber);
-  // The document payload's issuedAt is the same settlement instant.
-  expect(new Date(doc.payload.issuedAt).getTime()).toBe(inv.receiptIssuedAt.getTime());
+  expect(inv.receiptNumber).toBe('N1');
+  expect(inv.receiptStatus).toBe('ISSUED');
 });
 
 // F-G4-64 §3.3 — ONE document, one number. The receipt number written onto the

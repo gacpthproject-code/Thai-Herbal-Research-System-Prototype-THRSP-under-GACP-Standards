@@ -17,6 +17,10 @@
  * ออกแบบเต็ม: docs/design/2026-09-05-tnt-loop-and-farmer-updates.md §4.5
  */
 
+const crypto = require('crypto');
+const fs = require('fs');
+const { assertCoaValid } = require('./gacp-audit-integrity');
+
 function refuse(code, messageTh, statusCode = 400) {
     const err = new Error(messageTh);
     err.code = code;
@@ -52,21 +56,52 @@ function parseReportedAt(value) {
  * `organizationId` มาจาก **รุ่น** ไม่ใช่จากคำขอ — ขอบเขต tenant ที่ผู้เรียกกำหนดเองได้
  * ไม่ใช่ขอบเขต
  */
+function sha256OfBuffer(buf) {
+    if (!buf) { return null; }
+    return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function sha256OfUpload(file) {
+    if (!file) { return null; }
+    if (file.buffer) { return sha256OfBuffer(file.buffer); }
+    if (file.path && fs.existsSync(file.path)) {
+        return sha256OfBuffer(fs.readFileSync(file.path));
+    }
+    return null;
+}
+
 function buildLabResultRow({
     batch, file, fileUrl, labName, reportNumber, reportedAt, verificationCode, uploadedBy,
+    fileHash, iso17025AccreditationNo, coaExpiresAt,
 }) {
+    const parsedReportedAt = parseReportedAt(reportedAt);
+    if (reportedAt !== undefined && reportedAt !== null && reportedAt !== '' && !parsedReportedAt) {
+        throw refuse('COA_REPORTED_AT_INVALID', 'วันที่รายงานผลวิเคราะห์ไม่ถูกต้อง');
+    }
+    if (!parsedReportedAt) {
+        throw refuse('COA_REPORTED_AT_REQUIRED', 'กรุณาระบุวันที่รายงานผลวิเคราะห์ (COA)');
+    }
+    const resolvedReportedAt = parsedReportedAt;
+    const resolvedHash = fileHash || sha256OfUpload(file);
+    const expires = coaExpiresAt
+        ? parseReportedAt(coaExpiresAt)
+        : new Date(resolvedReportedAt.getTime() + 365 * 24 * 60 * 60 * 1000);
+    assertCoaValid({ fileHash: resolvedHash, reportedAt: resolvedReportedAt, coaExpiresAt: expires });
     return {
         harvestBatchId: batch.id,
         organizationId: batch.organizationId,
 
         fileUrl,
         fileName: file?.originalname || null,
+        fileHash: resolvedHash,
         fileSize: Number.isInteger(file?.size) ? file.size : null,
         mimeType: file?.mimetype || null,
 
         labName: String(labName).trim(),
         reportNumber: String(reportNumber || '').trim() || null,
-        reportedAt: parseReportedAt(reportedAt),
+        reportedAt: resolvedReportedAt,
+        iso17025AccreditationNo: String(iso17025AccreditationNo || '').trim() || null,
+        coaExpiresAt: expires,
         verificationCode: String(verificationCode || '').trim() || null,
 
         // จนกว่าเจ้าหน้าที่จะตรวจ คนสแกนต้องรู้ว่ากำลังดูเอกสารที่เกษตรกรเป็นคนใส่เข้ามา
@@ -75,4 +110,4 @@ function buildLabResultRow({
     };
 }
 
-module.exports = { assertLabUploadInput, buildLabResultRow, parseReportedAt };
+module.exports = { assertLabUploadInput, buildLabResultRow, parseReportedAt, sha256OfBuffer, sha256OfUpload };

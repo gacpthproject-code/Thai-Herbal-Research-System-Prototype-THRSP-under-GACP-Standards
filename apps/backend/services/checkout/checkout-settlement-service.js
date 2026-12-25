@@ -8,23 +8,10 @@
  *   1. CheckoutOrder → SETTLED (+ settledAt).
  *   2. Invoice → paid, AND the invoice carries the settlement document's
  *      number in its receipt columns (receiptNumber / receiptStatus ISSUED /
- *      receiptIssuedAt / receiptIssuedBy) — so invoices.receiptNumber ==
- *      checkout_documents.documentNumber; PaymentTransaction → SUCCESS
- *   3. The one-fee journal entry:
- *        Dr 1110-001 Cash            total
- *          Cr 4110-001 Revenue          platform_net (the whole ค่าบริการ)
- *          Cr 2131-001 Output VAT       platform_vat
- *      No DTAM line: the company settles with DTAM offline and books it in its
- *      own accounts (operator 2026-09-29).
- *   4. W14 — the ONE settlement document:
- *        PLATFORM_TAX_INVOICE (TAX-PRD sequence) — the company's full tax
- *        invoice for the whole ค่าบริการ, VAT 7% on all of it. The
- *        DTAM_DISBURSAL_RECEIPT is retired with the collection-agent model.
- *        ONE number, two rows, one document: the checkout_documents row and
- *        the invoice's receipt columns (step 2) hold the same TAX-PRD number,
- *        so the accountant's pending-receipts queue never lists a settled
- *        checkout invoice and no second number is ever drawn for it.
- *   5. The workflow unlock, SYSTEM actor:
+ *      receiptIssuedAt / receiptIssuedBy). PaymentTransaction → SUCCESS.
+ *      Phase 1B: JournalEntry / JournalLine / CheckoutDocument are gone;
+ *      the invoice receipt columns ARE the settlement document.
+ *   3. The workflow unlock, SYSTEM actor:
  *        M1 → DOC_FEE_PAID   (Step 2 — เจ้าหน้าที่กระจายงาน งวดที่ 1)
  *        M2 → AUDIT_FEE_PAID (Step 5 — เจ้าหน้าที่กระจายงาน งวดที่ 2)
  *      (The DISPATCHER_*_QUEUE names in the directive map onto these existing
@@ -41,7 +28,6 @@ const { withoutTenantScope } = require('../tenant-context');
 const logger = require('../../shared/logger');
 const { toSatang } = require('../../config/stripe');
 const { writeApplicationStatus, unpaidMilestonesBefore } = require('../application-status-writer');
-const { recordPaymentEntry } = require('../journal-entry-service');
 const { allocateReceiptNumber, ISSUER } = require('../receipt-numbering-service');
 const { getInvoiceIssuer } = require('../../config/invoice-issuers');
 const { SETTLEMENT } = require('../../config/business-rules');
@@ -491,54 +477,12 @@ async function settleFromPaymentIntent({ paymentIntent, eventId }) {
             });
         }
 
-        // 3. The one-fee journal entry — atomic via the tx handle
-        //    (meta.tx makes recordPaymentEntry throw into this transaction).
-        //    Cash = service fee + VAT; nothing is booked for DTAM. The database
-        //    holds total_payable_amount = platform_fee_gross for every order that
-        //    can reach here (CHECK, migration 20260929155037), so it balances.
-        await recordPaymentEntry(
-            order.invoiceId,
-            Number(order.totalPayableAmount),
-            {
-                platformFee: Number(order.platformFeeNet),
-                vat: Number(order.platformFeeVat),
-            },
-            {
-                tx,
-                // Settlement provenance (defense-in-depth layer 2): sourceId
-                // MUST be non-null — the partial unique index
-                // journal_entries_settlement_once treats NULL as distinct,
-                // so a null sourceId would silently defeat the
-                // one-live-settlement-per-order guard. order.id is the PK,
-                // always non-null.
-                sourceType: 'CHECKOUT_SETTLEMENT',
-                sourceId: order.id,
-                // F-CHECKOUT-M2 (2026-08-18): mirrors the milestone-dimensioned
-                // mint-time write (stripe-checkout-service.js) — journal
-                // provenance consistency, not correctness-critical
-                // (resolveIssuerType only needs the STATE_FEE/PLATFORM_FEE
-                // substring, which this preserves either way). `milestone`
-                // is already in scope above (order.milestone).
-                serviceType: `CERTIFICATION_CHECKOUT_${milestone}`,
-                invoiceNumber: order.invoice?.invoiceNumber || order.invoiceId,
-                organizationId: order.organizationId,
-                paidAt: settledAt,
-            },
-        );
+        // Phase 1B: books live outside this system. Settlement no longer writes
+        // JournalEntry / JournalLine / CheckoutDocument. The TAX-PRD number on
+        // the invoice receipt columns is the settlement document.
+        void payloads;
 
-        // 4. W14 — the ONE settlement document: the company's full tax invoice
-        //    for the whole ค่าบริการ. The DTAM disbursal receipt is not issued.
-        await tx.checkoutDocument.create({
-            data: {
-                checkoutOrderId: order.id,
-                documentType: 'PLATFORM_TAX_INVOICE',
-                documentNumber: payloads.taxInvoice.documentNumber,
-                payload: payloads.taxInvoice,
-                organizationId: order.organizationId,
-            },
-        });
-
-        // 5. The workflow unlock — SYSTEM actor, canonical writer.
+        // 3. The workflow unlock — SYSTEM actor, canonical writer.
         //    Asked first, never learned from a throw: a status the invariant refuses
         //    must not roll back the money recorded above. The status stays, and staff
         //    are told after the commit. Two refusals:

@@ -60,13 +60,10 @@ model PlantingCycle {
   // ความสัมพันธ์
   batches         HarvestBatch[]
   cultivationLogs CultivationLog[]
-  careLogs        CareLog[]
 
   // GACP Thai Requirements
-  growingMedia      GrowingMedium[]
   seedSources       SeedSource[]
   fertilizerRecords FertilizerRecord[]
-  dryingProcesses   DryingProcess[]
 
   // Soft Delete
   isDeleted Boolean   @default(false)
@@ -108,56 +105,6 @@ model PlantingCyclePlot {
   @@index([plotId])
   @@index([organizationId])
   @@map("planting_cycle_plots")
-}
-
-// PLANT UNIT MODEL (รายต้น/หน่วยย่อย) - For Tree-by-Tree Tracking
-// Lifecycle: DRAFT → PLANTED → GROWING → HARVESTED → SOLD
-
-// PLANT UNIT EDIT HISTORY (ประวัติการแก้ไข - Audit Trail)
-
-// CARE LOG MODEL (บันทึกการดูแลรายต้น)
-
-model CareLog {
-  id        String   @id @default(uuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // Where a care record attaches from now on: the planting cycle.
-  //
-  // Granularity ends at the plot and the cycle (spec R8) — a plot of 100 plants
-  // carries one code, not 100 — so recording a watering against an individual
-  // plant has nowhere to live in the design any more. The contract step ran on
-  // 2026-09-10: plantUnitId and the PlantUnit models are gone from the schema.
-  // cycleId stays nullable for the rows written before it existed.
-  cycleId String?
-  cycle   PlantingCycle? @relation(fields: [cycleId], references: [id])
-
-
-  // Log Type
-  logType String // WATERING, FERTILIZING, SPRAYING, PRUNING, INSPECTION, OTHER
-
-  // Date of activity
-  logDate DateTime @default(now())
-
-  // Details
-  notes      String?
-  photoUrl   String?
-  recordedBy String? // userId who recorded
-
-  // Growth Metrics (optional)
-  height      Float? // cm
-  leafCount   Int?
-  healthScore Int? // 1-5 scale
-
-  // Tenancy (ADR-014, Phase 1)
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  @@index([cycleId])
-  @@index([logType])
-  @@index([logDate])
-  @@index([organizationId])
-  @@map("care_logs")
 }
 
 // CULTIVATION LOG MODEL (บันทึกการปลูก - GACP หมวด 3)

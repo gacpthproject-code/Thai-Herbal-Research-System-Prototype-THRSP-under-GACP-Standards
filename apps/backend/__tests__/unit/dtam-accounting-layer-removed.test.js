@@ -190,17 +190,12 @@ describe('settlement (journal-entry-service ตัวจริง) ไม่ล�
         const result = await h.settle();
         expect(result.settled).toBe(true);
 
-        const lines = h.journalLines();
-        expect(lines.length).toBeGreaterThan(0);
-        expect([...new Set(lines.map((l) => l.accountCode))].sort()).toEqual([...ONE_FEE_CODES].sort());
-        const sum = (side) => lines.reduce((s, l) => s + Number(l[side]), 0);
-        expect(sum('debit')).toBe(5885);
-        expect(sum('credit')).toBe(5885);
-
-        const doc = h.db.checkoutDocument.create.mock.calls[0][0].data;
-        expect(doc.payload.lines).toEqual([
-            expect.objectContaining({ code: 'PLATFORM_FEE', amount: '5500' }),
-        ]);
+        // Phase 1B: books live outside this system — settlement writes neither
+        // journal lines nor a CheckoutDocument. The invoice receipt columns
+        // carry the TAX-PRD number.
+        expect(h.journalLines()).toEqual([]);
+        expect(h.db.checkoutDocument.create).not.toHaveBeenCalled();
+        expect(h.db.invoice.update).toHaveBeenCalled();
     });
 
     test('checkout-settlement-service ไม่ส่ง stateFee ให้ชั้นบัญชี และไม่บวกส่วนกรมฯ เข้าใบกำกับ', () => {

@@ -6,6 +6,7 @@
 const { prisma } = require('../services/prisma-database');
 const { getTenantContext } = require('../services/tenant-context');
 const { maskThaiIdsInText } = require('../utils/field-encryption');
+const { stampAuditTimestamps } = require('../services/gacp-audit-integrity');
 const crypto = require('crypto');
 
 // B3 (PDPA-LEAK cluster, carpet-bomb-inversion-audit-2026-07-06) — audit metadata
@@ -470,6 +471,19 @@ class AuditLogger {
                 // unverifiable). createdAt @map("timestamp") is settable (no
                 // @updatedAt), so write the hashed instant verbatim.
                 createdAt: new Date(timestamp),
+                ...(() => {
+                    const stamps = stampAuditTimestamps({
+                        eventOccurredAt: event.eventOccurredAt,
+                        recordedAt: event.recordedAt,
+                        timestamp,
+                        isBackdated: event.isBackdated,
+                    }, new Date(timestamp));
+                    return {
+                        eventOccurredAt: stamps.eventOccurredAt,
+                        recordedAt: stamps.recordedAt,
+                        isBackdated: stamps.isBackdated,
+                    };
+                })(),
             },
         };
     }

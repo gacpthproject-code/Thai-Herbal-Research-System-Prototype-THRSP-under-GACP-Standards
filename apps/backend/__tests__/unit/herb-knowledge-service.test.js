@@ -261,22 +261,33 @@ describe('herb-knowledge-service.getCoverageStats (KPI A7 ≥300/herb)', () => {
             { code: 'TURMERIC', nameTH: 'ขมิ้นชัน', sortOrder: 2 },
             { code: 'KRATOM', nameTH: 'กระท่อม', sortOrder: 6 },
         ]);
-        mockGroupBy.mockResolvedValue([
-            { herbCode: 'CANNABIS', _count: { _all: 305 } },
-            { herbCode: 'TURMERIC', _count: { _all: 120 } },
-            // KRATOM absent from groupBy → 0
-        ]);
+        mockGroupBy
+            .mockResolvedValueOnce([
+                { herbCode: 'CANNABIS', _count: { _all: 305 } },
+                { herbCode: 'TURMERIC', _count: { _all: 120 } },
+            ])
+            .mockResolvedValueOnce([
+                { herbCode: 'CANNABIS', _count: { _all: 305 } },
+                { herbCode: 'TURMERIC', _count: { _all: 20 } },
+            ])
+            .mockResolvedValueOnce([
+                { herbCode: 'TURMERIC', _count: { _all: 100 } },
+            ]);
 
         const stats = await herbService.getCoverageStats();
         const byCode = Object.fromEntries(stats.herbs.map(h => [h.code, h]));
         expect(byCode.CANNABIS.count).toBe(305);
+        expect(byCode.CANNABIS.verifiedCount).toBe(305);
         expect(byCode.CANNABIS.meets300).toBe(true);
         expect(byCode.TURMERIC.count).toBe(120);
+        expect(byCode.TURMERIC.verifiedCount).toBe(20);
+        expect(byCode.TURMERIC.draftCount).toBe(100);
         expect(byCode.TURMERIC.meets300).toBe(false);
         expect(byCode.KRATOM.count).toBe(0);
         expect(byCode.KRATOM.meets300).toBe(false);
         expect(stats.target).toBe(300);
         expect(stats.herbsMeetingTarget).toBe(1);
         expect(stats.totalHerbs).toBe(3);
+        expect(stats.totalDraft).toBe(100);
     });
 });

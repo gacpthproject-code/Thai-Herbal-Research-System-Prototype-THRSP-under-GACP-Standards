@@ -39,6 +39,7 @@ const { DEFAULT_MIN_PHOTOS, CHECKLIST_TEMPLATE_2026 } = require('./onsite-checkl
 const ANSWERED_RESPONSES = Object.freeze(['PASS', 'FAIL', 'NA']);
 
 const CRITICAL_UPHELD_RESPONSES = Object.freeze(['PASS', 'NA']);
+const { assertNonConformitiesAllowIssuance } = require('./gacp-audit-integrity');
 
 /**
  * Canonical form of a stored FarmAuditPhoto.fileHash, or null when the row
@@ -270,6 +271,14 @@ async function assertOnsiteEvidenceSufficient(args) {
             err.code = 'CRITICAL_CHECKLIST_FAILURE';
             throw err;
         }
+    }
+
+    if (typeof prisma.farmAuditChecklistItem.findMany === 'function') {
+        const ncItems = await prisma.farmAuditChecklistItem.findMany({
+            where: { auditId },
+            select: { response: true, ncSeverity: true, isCritical: true, itemCode: true },
+        });
+        assertNonConformitiesAllowIssuance(ncItems);
     }
 
     return { auditId, photoCount, itemCount };

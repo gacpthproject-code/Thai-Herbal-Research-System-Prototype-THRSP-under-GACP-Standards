@@ -82,11 +82,9 @@ const TENANT_SCOPED_MODELS = new Set([
   'Plot',                  // plots
   'PlantingCycle',         // planting_cycles
   'PlantingCyclePlot',     // planting_cycle_plots
-  'CareLog',               // care_logs
   'CultivationLog',        // cultivation_logs
   // gacp compliance
   'WaterSource',           // water_sources
-  'GrowingMedium',         // growing_media
   'SeedSource',            // seed_sources
   'FertilizerRecord',      // fertilizer_records
   'ControlledEnvironment', // controlled_environments
@@ -96,12 +94,6 @@ const TENANT_SCOPED_MODELS = new Set([
   // it was issued against, and the door reads its organizationId from that batch
   // rather than from the caller (services/batch-lab-result-service.js).
   'BatchLabResult',        // batch_lab_results
-  'DryingTemperature',     // drying_temperatures
-  'DryingHumidity',        // drying_humidity
-  'DryingDarkRoom',        // drying_dark_rooms
-  'CuringProcess',         // curing_processes
-  'PackagingDetail',       // packaging_details
-  'DryingProcess',         // drying_processes
   'Lot',                   // lots
   'TraceQrSecurity',       // trace_qr_security
   'TraceQrScan',           // trace_qr_scans
@@ -122,11 +114,6 @@ const TENANT_SCOPED_MODELS = new Set([
   'Quotation',             // quotations
   'PaymentTransaction',    // payment_transactions
   'CheckoutOrder',         // checkout_orders (Wave 1 — single-checkout engine)
-  'CheckoutDocument',      // checkout_documents
-  'PaymentReminderLog',    // payment_reminder_logs (W3-41 Q2-D2 — reminder dedup
-  //                       // ledger; NEW table created empty, so the 20260427120200
-  //                       // backfill-verification list does not apply — every write
-  //                       // carries the invoice's organizationId explicitly)
   // StripeWebhookEvent is deliberately NOT tenant-scoped: events arrive with
   // no tenant context; org resolves through the order they reference.
   // audit
@@ -158,7 +145,6 @@ const TENANT_SCOPED_MODELS = new Set([
   'SOPDocument',           // sop_documents
   'ScopeOfWork',           // scope_of_works
   'AuditChecklist',        // audit_checklists
-  'MeetingRoom',           // meeting_rooms
   // Phase B (cert-integrity fix, 2026-08-16) — onsite audit photo evidence.
   // uploadPhoto (audit-onsite-service.js) already sets organizationId
   // explicitly on every write, so this registration is a read-scoping

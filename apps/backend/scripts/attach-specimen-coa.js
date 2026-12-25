@@ -89,7 +89,7 @@ async function attach(key, force) {
 
     const row = buildLabResultRow({
         batch,
-        file: { originalname: fileName, size: buffer.length, mimetype: 'application/pdf' },
+        file: { originalname: fileName, size: buffer.length, mimetype: 'application/pdf', buffer },
         fileUrl: `/uploads/lab-results/${fileName}`,
         labName,
         reportNumber,

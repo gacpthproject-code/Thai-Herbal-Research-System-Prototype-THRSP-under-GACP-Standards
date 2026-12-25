@@ -57,6 +57,10 @@ function citedRows(code) {
             valueNumber: entry.valueNumber ?? null,
             unit: entry.unit ?? null,
             source: `${source.title} · ${source.url} · เข้าถึง ${cited.accessed}`,
+            sourceDoc: source.title,
+            sourceUrl: source.url,
+            accessedAt: cited.accessed ? new Date(cited.accessed) : null,
+            verificationStatus: 'CITED',
             sortOrder: index + 1,
         };
     });
@@ -68,15 +72,16 @@ async function seedHerbs(prisma, { apply = false, log = console.log } = {}) {
         const rows = citedRows(species.code);
         const titles = rows.map((r) => r.title);
         if (apply) {
+            const saved = await prisma.herbSpecies.upsert({ where: { code: species.code }, update: species, create: species });
+            const withSpecies = rows.map((row) => ({ ...row, speciesId: saved.id }));
             await prisma.$transaction([
-                prisma.herbSpecies.upsert({ where: { code: species.code }, update: species, create: species }),
                 prisma.herbKnowledgeEntry.deleteMany({
                     where: {
                         herbCode: species.code,
                         OR: [{ source: RETIRED_SOURCE }, { title: { in: titles }, source: { contains: '://' } }],
                     },
                 }),
-                prisma.herbKnowledgeEntry.createMany({ data: rows }),
+                prisma.herbKnowledgeEntry.createMany({ data: withSpecies }),
             ]);
         }
         summary.push({ code: species.code, citedEntries: rows.length });

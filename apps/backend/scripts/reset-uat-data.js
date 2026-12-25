@@ -55,15 +55,10 @@ const EXPECT = (() => {
  */
 const CHAIN = [
     // ── เงิน ──
-    ['journalLine', (_ids, ctx) => ({ entry: { is: { sourceId: { in: ctx.orderIds } } } })],
-    ['journalEntry', (_ids, ctx) => ({ sourceId: { in: ctx.orderIds } })],
-    ['checkoutDocument', (ids) => ({ checkoutOrder: { is: { applicationId: { in: ids } } } })],
     ['checkoutOrder', (ids) => ({ applicationId: { in: ids } })],
     ['paymentTransaction', (ids) => ({ applicationId: { in: ids } })],
     ['invoiceLineItem', (ids) => ({ invoice: { is: { applicationId: { in: ids } } } })],
     ['creditNote', (ids) => ({ originalInvoice: { is: { applicationId: { in: ids } } } })],
-    ['debitNote', (ids) => ({ originalInvoice: { is: { applicationId: { in: ids } } } })],
-    ['paymentReminderLog', (ids) => ({ invoice: { is: { applicationId: { in: ids } } } })],
     ['invoice', (ids) => ({ applicationId: { in: ids } })],
     ['quotation', (ids) => ({ applicationId: { in: ids } })],
     // ── การตรวจและใบรับรอง ──
@@ -96,7 +91,6 @@ const CHAIN = [
     ['farmAuditPhoto', (ids) => ({ audit: { is: { applicationId: { in: ids } } } })],
     ['gpsVerificationLog', (ids) => ({ audit: { is: { applicationId: { in: ids } } } })],
     ['auditChecklist', (ids) => ({ applicationId: { in: ids } })],
-    ['meetingRoom', (ids) => ({ applicationId: { in: ids } })],
     ['postAuditTask', (ids) => ({ applicationId: { in: ids } })],
     ['quote', (ids) => ({ applicationId: { in: ids } })],
     ['scopeOfWork', (ids) => ({ applicationId: { in: ids } })],
