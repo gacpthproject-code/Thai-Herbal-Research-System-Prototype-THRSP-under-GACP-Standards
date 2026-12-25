@@ -8,7 +8,7 @@
  *
  * WHY THIS IS RED-FIRST (expected to FAIL until the fix lands):
  * Today the org read-scope is gated behind env TENANT_READ_ORG_SCOPE, which is
- * DEFAULT OFF in prod (docker-compose.production.yml `:-false`), and the RLS
+ * DEFAULT OFF in prod (docker-compose.prod.yml `:-false`), and the RLS
  * policy is an inert no-op (migration 20260502060000_rls_quiet_observe_only:
  * `rls_observe_check` = SELECT TRUE; app never sets app.tenant_id). So with no
  * flag set — exactly the prod default — a findMany/count executed inside org B's

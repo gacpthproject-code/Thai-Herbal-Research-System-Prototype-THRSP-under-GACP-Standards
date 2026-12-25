@@ -5,10 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
     timeout: 300000, // 5 minutes for full lifecycle
-    // Iter 23: include both legacy /e2e (live backend) and new /playwright
-    // (API-mocked, no Docker required). Root resolves both transparently.
-    testDir: '.',
-    testMatch: ['e2e/**/*.spec.ts', 'playwright/**/*.spec.ts'],
+    testDir: './e2e',
+    testMatch: ['**/*.spec.ts'],
     /* Run tests in files in parallel */
     fullyParallel: true,
     /* Fail the build on CI if you accidentally left test.only in the source code. */

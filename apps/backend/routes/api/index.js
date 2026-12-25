@@ -140,7 +140,6 @@ appConsolidated.use('/', applicationsRouter);                          // Main C
 router.use('/applications', appConsolidated);
 
 // Legacy application route aliases (backward compat — will be removed in v4)
-router.use('/calculations', require('./applications/calculations'));
 router.use('/criteria', criteriaRouter);
 router.use('/cultivation-config', require('./applications/journey'));
 

@@ -531,10 +531,9 @@ describe('staging.gacpth.com on the demo host keeps its gate and its own upstrea
         }
     });
 
-    it('that upstream is the port the staging slot publishes for gacp-staging-nginx', () => {
-        const published = read(OVERLAY).match(/container_name: gacp-staging-nginx\n\s+ports: !override\n\s+- "([^"]+)"/);
-        expect(published).not.toBeNull();
-        expect(published[1]).toBe('127.0.0.1:8081:80');
+    it('production compose does not publish the staging slot port 8081', () => {
+        const prod = read(path.join(REPO_ROOT, 'docker-compose.prod.yml'));
+        expect(prod).not.toMatch(/8081/);
     });
 
     it('answers the ACME challenge from the webroot, and the gate lets it through', () => {

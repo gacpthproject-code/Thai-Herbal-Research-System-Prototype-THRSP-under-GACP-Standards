@@ -209,7 +209,7 @@ function checkNginxConfig() {
   ];
 
   // Also check root for docker-compose files
-  const composeFiles = ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.local-prod.yml', 'docker-compose.qa.yml']
+  const composeFiles = ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.local-prod.yml', 'docker-compose.qa.yml']
     .map(f => path.join(ROOT, f))
     .filter(f => fs.existsSync(f));
 

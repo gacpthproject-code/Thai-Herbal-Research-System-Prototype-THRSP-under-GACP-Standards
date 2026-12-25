@@ -30,7 +30,6 @@ const REPO = path.resolve(ROOT, '..');
 
 const BACKEND_STAGE = path.join(ROOT, 'backend/shared/health-dashboard-stage.js');
 const WEB_STAGE = path.join(ROOT, 'web-app/src/lib/health-dashboard-stage.ts');
-const DART_STAGE = path.join(ROOT, 'mobile-app/lib/domain/health_dashboard_stage.dart');
 const ESLINT_DENYLIST = path.join(ROOT, 'backend/eslint-rules/no-legacy-status-vocabulary.js');
 
 const read = (f) => fs.readFileSync(f, 'utf8');
@@ -74,7 +73,6 @@ describe('คำที่ปลดระวางแล้วต้องหา�
     const files = [
         ...walk(path.join(ROOT, 'backend')),
         ...walk(path.join(ROOT, 'web-app/src')),
-        ...walk(path.join(ROOT, 'mobile-app/lib')),
     ];
 
     /**
@@ -121,16 +119,9 @@ describe('ตารางสถานะสามก๊อปปี้ต้อ�
 
     const backendStages = membersOf(read(BACKEND_STAGE), /HEALTH_DASHBOARD_STAGES\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/);
     const webStages = membersOf(read(WEB_STAGE), /HEALTH_DASHBOARD_STAGES\s*=\s*\[([\s\S]*?)\]\s*as const/);
-    const dartStages = membersOf(read(DART_STAGE), /labelTh\s*=\s*\{([\s\S]*?)\};/);
-
     it('backend กับ web ถือรายการเดียวกัน', () => {
         expect(webStages).not.toBeNull();
         expect([...(backendStages || [])].sort()).toEqual([...(webStages || [])].sort());
-    });
-
-    it('mobile ถือรายการเดียวกัน', () => {
-        expect(dartStages).not.toBeNull();
-        expect([...(dartStages || [])].sort()).toEqual([...(webStages || [])].sort());
     });
 
     it('คำไทยของ backend กับ web ตรงกันทุกแถว', () => {
@@ -153,9 +144,8 @@ describe('ตารางสถานะสามก๊อปปี้ต้อ�
 describe('คำไทยบนจอต้องเป็นคำเดียวกับบนใบเสร็จ', () => {
     const backend = read(BACKEND_STAGE);
     const web = read(WEB_STAGE);
-    const dart = read(DART_STAGE);
 
-    it.each([['backend', backend], ['web', web], ['mobile', dart]])(
+    it.each([['backend', backend], ['web', web]])(
         'ไม่มี "ขั้นที่" เหลือใน %s — ใบเสร็จเขียน "งวดที่"', (_name, source) => {
             expect(source).not.toContain('ขั้นที่');
         },

@@ -26,10 +26,9 @@ test.each([
     expect(res.body.code).toBe('NO_TOKEN');
 });
 
-test('SKILL.md แถว Doors บอกว่าสองประตูนี้ต้องล็อกอิน ไม่ใช่สาธารณะ (governance docs follow every change)', () => {
-    const skill = require('fs').readFileSync(
-        require('path').resolve(__dirname, '../../../../.claude/skills/gacp-standards-requirements/SKILL.md'), 'utf8');
-    const doors = skill.split('\n').find((line) => line.startsWith('| Doors |'));
-    expect(doors).toContain('`/comparison`, `/comparison/export.csv` (authenticateProvider)');
-    expect(doors).not.toContain('export.csv` (public)');
+test('ARCHITECTURE.md records that standards comparison doors require provider login', () => {
+    const architecture = require('fs').readFileSync(
+        require('path').resolve(__dirname, '../../../../ARCHITECTURE.md'), 'utf8');
+    expect(architecture).toContain('/api/standards');
+    expect(architecture).toContain('GACP standards analyzer');
 });

@@ -232,7 +232,7 @@ if (fileExists('docker/nginx/default.conf')) {
 
 section('3. Infrastructure Checks');
 if (ciMode) {
-  // docker-compose.production.yml references env vars (DATABASE_URL,
+  // docker-compose.prod.yml references env vars (DATABASE_URL,
   // JWT_SECRET, ...) that are only populated on the production host, so
   // `docker compose config` spuriously fails off-host.
   // Corrected 2026-08-14: the old comment claimed "the compose file is YAML-linted
@@ -253,15 +253,15 @@ if (ciMode) {
 }
 
 // Note 2026-04-29 (operator decision ช): the canonical production
-// monitoring stack is defined in docker-compose.production.yml, NOT in
+// monitoring stack is defined in docker-compose.prod.yml, NOT in
 // monitoring/docker-compose.monitoring.yml. The latter is an aspirational
 // reference template (see monitoring/README.md). This check now tracks
 // what's actually deployed.
 
-if (fileExists('docker-compose.production.yml')) {
+if (fileExists('docker-compose.prod.yml')) {
   pass('Production compose file present');
 } else {
-  fail('docker-compose.production.yml missing — required for prod deployment');
+  fail('docker-compose.prod.yml missing — required for prod deployment');
 }
 
 if (fileExists('monitoring/prometheus/prometheus.yml')) {

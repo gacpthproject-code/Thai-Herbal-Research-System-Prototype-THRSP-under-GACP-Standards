@@ -35,7 +35,7 @@ set -Eeuo pipefail
 # ─── Config ──────────────────────────────────────────────────────────────
 PROJECT_DIR="${PROJECT_DIR:-/opt/gacp-platform}"
 BRANCH="${DEPLOY_BRANCH:-deploy/production}"
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-.env.production}"
 DEPLOY_LOG_DIR="${DEPLOY_LOG_DIR:-/var/log/gacp-deploys}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/gacp}"
@@ -152,7 +152,7 @@ fi
 
 # ─── 3/7 Pull latest config (compose, env, scripts) ─────────────────────
 #
-# We still need to keep `docker-compose.production.yml` and `.env.production`
+# We still need to keep `docker-compose.prod.yml` and `.env.production`
 # in sync with main, even though the application code itself ships via the
 # pre-built image. Skipping the FF if HEAD already matches origin lets a
 # rollback (`IMAGE_TAG=sha-old ./deploy-production.sh`) work even when no
@@ -180,7 +180,7 @@ fi
 
 # ─── 4/7 Pull image ──────────────────────────────────────────────────────
 #
-# Image-based deploy (Level 4): docker-compose.production.yml references
+# Image-based deploy (Level 4): docker-compose.prod.yml references
 # `image: ghcr.io/.../gacp-{backend,frontend}:${IMAGE_TAG}` rather than
 # `build:`. We pull the new tag here so step [5/7] can use the new image's
 # Prisma client + migration files without touching the running containers.

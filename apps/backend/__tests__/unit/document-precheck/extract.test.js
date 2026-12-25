@@ -23,7 +23,7 @@ const sharp = require('sharp');
 const { extractDocument } = require('../../../services/document-precheck/extract');
 const { scaleForPage, MAX_RASTER_LONG_SIDE_PX } = require('../../../services/document-precheck/pdf-raster-scale');
 
-const FONT_PATH = path.join(__dirname, '..', '..', '..', '..', 'mobile-app', 'assets', 'fonts', 'Sarabun-Regular.ttf');
+const FONT_PATH = path.join(__dirname, '..', '..', 'fixtures', 'Sarabun-Regular.ttf');
 const LAND_DEED_PHRASE = 'โฉนดที่ดิน';
 
 // Wall-time-per-case ledger (task-4-brief.md Step 4: "Record the wall-time

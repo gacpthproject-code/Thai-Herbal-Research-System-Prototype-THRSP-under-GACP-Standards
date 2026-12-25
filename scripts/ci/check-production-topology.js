@@ -48,7 +48,7 @@ function expectNoMatch(content, regex, message) {
 }
 
 try {
-  const compose = read('docker-compose.production.yml');
+  const compose = read('docker-compose.prod.yml');
   const hostNginx = read(path.join('deploy', 'nginx', 'gacp-platform.conf'));
   const dockerNginx = read(path.join('nginx', 'gacp.production.conf'));
 

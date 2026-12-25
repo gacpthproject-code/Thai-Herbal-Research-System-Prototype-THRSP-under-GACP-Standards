@@ -65,7 +65,6 @@ d('the old audit result door (real Postgres, full API router)', () => {
 describe('no client calls the old audit result door', () => {
     const CLIENT_ROOTS = [
         path.resolve(__dirname, '../../../web-app/src'),
-        path.resolve(__dirname, '../../../mobile-app/lib'),
     ];
     const OLD_DOOR = /audits\/[^'"`\s]*\/result\b/;
 

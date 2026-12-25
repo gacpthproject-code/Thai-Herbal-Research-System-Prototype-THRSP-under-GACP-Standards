@@ -26,7 +26,7 @@
 #
 # Required environment (usually present on the production host):
 #   PRODUCTION_DEPLOY_PATH — where the repo is checked out
-#   COMPOSE_FILE           — defaults to docker-compose.production.yml
+#   COMPOSE_FILE           — defaults to docker-compose.prod.yml
 #   ENV_FILE               — defaults to .env.production
 # ════════════════════════════════════════════════════════════════════════════
 
@@ -34,7 +34,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_PATH="${PRODUCTION_DEPLOY_PATH:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-.env.production}"
 USE_REGISTRY_IMAGES="${USE_REGISTRY_IMAGES:-false}"
 

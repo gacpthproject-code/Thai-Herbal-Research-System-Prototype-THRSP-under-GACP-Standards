@@ -50,29 +50,3 @@ describe('GET /api/metrics is not anonymous', () => {
     });
 });
 
-describe('the mobile client has one backend origin', () => {
-    const SERVICE = 'apps/mobile-app/lib/core/services/api_service.dart';
-    const CONFIG = 'apps/mobile-app/lib/core/config/api_config.dart';
-
-    it('ApiService does not hardcode a base URL', () => {
-        const source = read(SERVICE);
-        const live = source.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-        expect(live).not.toMatch(/baseUrl:\s*['"]https?:\/\//);
-    });
-
-    it('ApiService resolves its base URL through ApiConfig', () => {
-        const source = read(SERVICE);
-        expect(source).toMatch(/ApiConfig/);
-    });
-
-    it('api.dtam.go.th appears nowhere in live mobile code', () => {
-        // The platform does not serve that host. Any call through it fails.
-        const source = read(SERVICE);
-        const live = source.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-        expect(live).not.toMatch(/api\.dtam\.go\.th/);
-    });
-
-    it('ApiConfig remains the single source of truth it claims to be', () => {
-        expect(read(CONFIG)).toMatch(/SINGLE SOURCE OF TRUTH/);
-    });
-});

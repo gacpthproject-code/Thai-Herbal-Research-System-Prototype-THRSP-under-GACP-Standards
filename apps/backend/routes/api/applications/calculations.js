@@ -10,7 +10,7 @@ const router = express.Router();
 const JourneyController = require('../../../controllers/journey-controller');
 
 // Calculate plant count based on area and layout
-// POST /api/calculations/plant-count
+// POST /api/applications/calculations/plant-count
 router.post('/plant-count', JourneyController.calculatePlants);
 
 module.exports = router;

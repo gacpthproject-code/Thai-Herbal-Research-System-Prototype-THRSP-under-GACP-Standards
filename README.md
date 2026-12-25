@@ -82,7 +82,7 @@ node scripts/db/backup-db.js
 ## Documentation Resources
 *   **[Repository Naming Standard](docs/standards/repository-naming-and-structure.md)** - file/folder/path naming and safe refactor rules.
 *   **[Scripts Handbook](scripts/readme.md)** - canonical scripts for regression/UAT/release gates.
-*   **[สถาปัตยกรรมระบบ](docs/architecture/README.md)** - ตรวจกับโค้ดด้วย `node scripts/docs/check-architecture.js`
+*   **[สถาปัตยกรรมระบบ](ARCHITECTURE.md)** - runtime invariants, contract prototypes, and build/test commands
 *   **[Operations runbooks](docs/operations/runbooks/)** - deploy and data-repair procedures (operator-run).
 
 ---

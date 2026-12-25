@@ -68,7 +68,7 @@ jest.mock('../../services/document-precheck/extract', () => {
 const service = require('../../services/document-precheck/service');
 const processPrecheckJob = require('../../jobs/document-precheck-processor');
 
-const FONT_PATH = path.join(__dirname, '..', '..', '..', 'mobile-app', 'assets', 'fonts', 'Sarabun-Regular.ttf');
+const FONT_PATH = path.join(__dirname, '..', 'fixtures', 'Sarabun-Regular.ttf');
 const FAILURE_REASON = 'ตรวจอัตโนมัติไม่สำเร็จ เจ้าหน้าที่จะตรวจเอง';
 const APPLICANT_FIRST = 'สมชาย';
 const APPLICANT_LAST = 'ใจดี';

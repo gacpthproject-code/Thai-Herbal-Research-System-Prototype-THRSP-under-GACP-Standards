@@ -3,10 +3,10 @@ set -euo pipefail
 
 # ============================================================================
 # build-images.sh — build the backend + frontend Docker images LOCALLY on the
-# host and tag them as the names docker-compose.production.yml pulls.
+# host and tag them as the names docker-compose.prod.yml pulls.
 #
 # WHY THIS EXISTS
-#   docker-compose.production.yml pins the app services to a prebuilt registry
+#   docker-compose.prod.yml pins the app services to a prebuilt registry
 #   image:
 #       image: ${BACKEND_IMAGE:-ghcr.io/jonmaxmore/gacp-backend}:${IMAGE_TAG:-deploy-production-latest}
 #   There is NO `build:` section, so `docker compose up --build` does NOT build
@@ -28,7 +28,7 @@ set -euo pipefail
 #   # 2. build (both services by default)
 #   bash scripts/deploy/build-images.sh
 #   # 3. roll the containers
-#   docker compose --env-file .env.production -f docker-compose.production.yml up -d backend frontend
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d backend frontend
 #
 #   Build only one service:        SERVICES="backend" bash scripts/deploy/build-images.sh
 #   Point the frontend edge pages at the public API (optional — see note below):
@@ -89,9 +89,9 @@ echo "========================================"
 echo "✅ Built: $SERVICES"
 echo ""
 echo "Next — recreate the containers with the fresh image(s):"
-echo "  docker compose --env-file .env.production -f docker-compose.production.yml up -d $SERVICES"
+echo "  docker compose --env-file .env.production -f docker-compose.prod.yml up -d $SERVICES"
 echo ""
 echo "Then apply any pending DB migrations (backend only):"
-echo "  docker compose --env-file .env.production -f docker-compose.production.yml \\"
+echo "  docker compose --env-file .env.production -f docker-compose.prod.yml \\"
 echo "    run --rm backend sh -lc 'cd /app/apps/backend && npx --no-install prisma migrate deploy --schema prisma/schema'"
 echo "========================================"

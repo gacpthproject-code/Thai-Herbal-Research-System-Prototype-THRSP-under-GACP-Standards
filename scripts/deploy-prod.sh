@@ -29,7 +29,7 @@
 #   HEALTH_URL               smoke-test target (default http://localhost:8000/api/health)
 #   READY_URL                readiness target (default http://localhost:8000/api/health/ready)
 #   DEPLOY_TARGET            "compose" | "systemd" | "k8s" | "none" (default "compose")
-#   COMPOSE_FILE             path for DEPLOY_TARGET=compose (default docker-compose.production.yml)
+#   COMPOSE_FILE             path for DEPLOY_TARGET=compose (default docker-compose.prod.yml)
 #   KUBE_DEPLOYMENT          deployment name for DEPLOY_TARGET=k8s (e.g. "gacp-backend")
 #   KUBE_NAMESPACE           namespace for DEPLOY_TARGET=k8s (default "default")
 #   SYSTEMD_UNIT             unit name for DEPLOY_TARGET=systemd (e.g. "gacp-backend.service")
@@ -53,7 +53,7 @@ ROLLBACK_SHA_FILE="${ROLLBACK_SHA_FILE:-/tmp/gacp-rollback-sha}"
 HEALTH_URL="${HEALTH_URL:-http://localhost:8000/api/health}"
 READY_URL="${READY_URL:-http://localhost:8000/api/health/ready}"
 DEPLOY_TARGET="${DEPLOY_TARGET:-compose}"
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 KUBE_DEPLOYMENT="${KUBE_DEPLOYMENT:-}"
 KUBE_NAMESPACE="${KUBE_NAMESPACE:-default}"
 SYSTEMD_UNIT="${SYSTEMD_UNIT:-}"

@@ -37,7 +37,7 @@ set -euo pipefail
 
 # ── Constants ──
 ENV_FILE="/opt/gacp-platform/.env.production"
-COMPOSE_FILE="/opt/gacp-platform/docker-compose.production.yml"
+COMPOSE_FILE="/opt/gacp-platform/docker-compose.prod.yml"
 COMPOSE_DIR="/opt/gacp-platform"
 BACKUP_ROOT="/var/backups/gacp/env-rotations"
 ROTATION_LOG="/var/log/gacp-secret-rotations.log"

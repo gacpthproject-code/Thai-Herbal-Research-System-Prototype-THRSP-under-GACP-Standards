@@ -20,7 +20,7 @@
  *       no key for one. Requiring the keys there left two ways past the production boot gate,
  *       forwarding the shared MinIO's root credentials into the container or waiving the
  *       whole gate with ALLOW_PENDING_SECRETS. Unset is not enough:
- *       docker-compose.production.yml and docker-compose.bluegreen.yml give the container
+ *       docker-compose.prod.yml and docker-compose.bluegreen.yml give the container
  *       `minio` when the host leaves it unset (STORAGE_PROVIDER=${STORAGE_PROVIDER:-minio}),
  *       while scripts/deploy-prod.sh checks the HOST environment, so a gate that read
  *       "unset" as "local" passes and the container then refuses to boot (security

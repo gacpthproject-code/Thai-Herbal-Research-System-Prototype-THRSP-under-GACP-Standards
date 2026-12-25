@@ -23,7 +23,7 @@
 set -Eeuo pipefail
 
 PROJECT_DIR="${PROJECT_DIR:-/opt/gacp-platform}"
-COMPOSE_PROD="${COMPOSE_FILE:-docker-compose.production.yml}"
+COMPOSE_PROD="${COMPOSE_FILE:-docker-compose.prod.yml}"
 COMPOSE_STAGING="${COMPOSE_STAGING_FILE:-docker-compose.staging.yml}"
 ENV_FILE="${ENV_FILE:-.env.staging}"
 DEPLOY_LOG_DIR="${DEPLOY_LOG_DIR:-/var/log/gacp-deploys}"
@@ -118,7 +118,7 @@ BACKUP_FILE="$BACKUP_DIR/staging-pre-deploy-$TS.sql.gz"
 
 # The staging database is the Supabase project named in .env.staging (repointed
 # 2026-09-08); the local postgres container was retired 2026-09-15 — see the
-# RETIRED block in docker-compose.production.yml. Until this change, step 2 dumped
+# RETIRED block in docker-compose.prod.yml. Until this change, step 2 dumped
 # and step 4 migrated the STALE local copy while step 5 started the app against
 # Supabase, so the real database was never backed up or migrated by this script.
 #

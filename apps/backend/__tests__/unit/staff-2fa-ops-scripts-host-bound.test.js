@@ -84,10 +84,10 @@ function setup() {
     writeShim(bin, 'sleep', '#!/usr/bin/env bash\nexit 0\n');
     fs.writeFileSync(path.join(platform, '.env.staging'), 'DATABASE_URL=postgres://x\nREQUIRE_MFA_FOR_PRIVILEGED=false\n');
     fs.writeFileSync(path.join(platform, 'docker-compose.staging.yml'), 'services:\n  backend-staging:\n    environment:\n      - GACP_DEPLOY_SLOT=staging\n      - REQUIRE_MFA_FOR_PRIVILEGED=false\n');
-    fs.writeFileSync(path.join(platform, 'docker-compose.production.yml'), 'services: {}\n');
+    fs.writeFileSync(path.join(platform, 'docker-compose.prod.yml'), 'services: {}\n');
     fs.writeFileSync(path.join(demo, '.env.demo'), 'DATABASE_URL=postgres://x\n');
     fs.writeFileSync(path.join(demo, 'docker-compose.demo.yml'), 'services:\n  backend-demo: {}\n');
-    fs.writeFileSync(path.join(demo, 'docker-compose.production.yml'), 'services: {}\n');
+    fs.writeFileSync(path.join(demo, 'docker-compose.prod.yml'), 'services: {}\n');
     return { root, bin, state, platform, shimState, demo, ops, log: path.join(root, 'shim.log') };
 }
 
