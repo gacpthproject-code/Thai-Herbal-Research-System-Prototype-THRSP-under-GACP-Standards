@@ -29,9 +29,7 @@ const LOOKUP_COLUMN_PAIRS = Object.freeze([
     ['communityRegistrationNo', 'communityRegistrationNoHmac'],
 ]);
 
-function hmacLookupEnabled(env = process.env) {
-    return String(env.AUTH_LOOKUP_USE_HMAC) === 'true';
-}
+const { hmacLookupEnabled } = require('./identity-lookup-columns');
 
 /**
  * @param {{ user: { count: Function } }} prismaClient

@@ -40,6 +40,81 @@ function resolveProviderSecret() {
   return process.env.PROVIDER_JWT_SECRET || process.env.DTAM_JWT_SECRET;
 }
 
+const MIN_JWT_SECRET_BYTES = 32;
+
+const WEAK_JWT_SECRET_PATTERNS = [
+  /change[_-]?this/i,
+  /change[_-]?me/i,
+  /not-for-production/i,
+  /placeholder/i,
+  /your[_-]?secret/i,
+  /^secret$/i,
+  /^password$/i,
+  /^jwt[_-]?secret$/i,
+];
+
+function isDeployedNodeEnv(nodeEnv = process.env.NODE_ENV || 'development') {
+  return nodeEnv === 'production' || nodeEnv === 'staging';
+}
+
+function jwtSecretByteLength(secret) {
+  return Buffer.byteLength(String(secret || ''), 'utf8');
+}
+
+function isWeakJwtSecret(secret) {
+  const value = String(secret || '');
+  if (!value) {
+    return true;
+  }
+  if (jwtSecretByteLength(value) < MIN_JWT_SECRET_BYTES) {
+    return true;
+  }
+  return WEAK_JWT_SECRET_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/**
+ * Production/staging fail-fast for per-portal JWT secrets.
+ * Throws when a secret is missing, shorter than 32 bytes, a known placeholder,
+ * or identical across the health and provider portals.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+function assertPortalJwtSecrets(env = process.env) {
+  const nodeEnv = env.NODE_ENV || 'development';
+  if (!isDeployedNodeEnv(nodeEnv)) {
+    return;
+  }
+
+  const healthSecret = env.HEALTH_JWT_SECRET || env.JWT_SECRET;
+  const providerSecret = env.PROVIDER_JWT_SECRET || env.DTAM_JWT_SECRET;
+
+  if (!healthSecret) {
+    throw new Error(
+      'CRITICAL: HEALTH_JWT_SECRET (or JWT_SECRET) is required in production/staging.',
+    );
+  }
+  if (!providerSecret) {
+    throw new Error(
+      'CRITICAL: PROVIDER_JWT_SECRET (or DTAM_JWT_SECRET) is required in production/staging.',
+    );
+  }
+  if (isWeakJwtSecret(healthSecret)) {
+    throw new Error(
+      'CRITICAL: HEALTH_JWT_SECRET (or JWT_SECRET) is weak, a placeholder, or shorter than 32 bytes.',
+    );
+  }
+  if (isWeakJwtSecret(providerSecret)) {
+    throw new Error(
+      'CRITICAL: PROVIDER_JWT_SECRET (or DTAM_JWT_SECRET) is weak, a placeholder, or shorter than 32 bytes.',
+    );
+  }
+  if (healthSecret === providerSecret) {
+    throw new Error(
+      'CRITICAL: HEALTH_JWT_SECRET and PROVIDER_JWT_SECRET must be distinct in production/staging.',
+    );
+  }
+}
+
 function resolveTokenType(type = 'public') {
   const normalized = String(type || '').toLowerCase();
   if (normalized === 'provider' || normalized === 'dtam') {
@@ -51,48 +126,13 @@ function resolveTokenType(type = 'public') {
 function getJWTConfiguration() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const isDevelopment = nodeEnv === 'development' || nodeEnv === 'test';
-  const isProduction = nodeEnv === 'production';
 
   const healthSecret = resolveHealthSecret();
   const providerSecret = resolveProviderSecret();
 
-  if (isProduction) {
-    if (!healthSecret) {
-      throw new Error(
-        'CRITICAL: HEALTH_JWT_SECRET (or HEALTH_JWT_SECRET / JWT_SECRET) is required in production.',
-      );
-    }
-    if (!providerSecret) {
-      throw new Error(
-        'CRITICAL: PROVIDER_JWT_SECRET (or DTAM_JWT_SECRET) is required in production.',
-      );
-    }
-    if (healthSecret.length < 32) {
-      // Keep as warning to avoid hard-fail on existing environments.
-      console.warn('WARNING: Health JWT secret is shorter than 32 chars.');
-    }
-    if (providerSecret.length < 32) {
-      console.warn('WARNING: Provider JWT secret is shorter than 32 chars.');
-    }
-    // L-9 (audit 2026-06-11): the HEALTH and PROVIDER portals are meant to be
-    // cryptographically separated — a token signed for one must not verify on
-    // the other. Identical secrets defeat that separation (the audience claim
-    // + DB role re-check are still in front, so this is defense-in-depth, not a
-    // live hole — hence a loud warning rather than a refuse-boot that could
-    // crash a currently-misconfigured prod).
-    if (healthSecret === providerSecret) {
-      // Route through the structured logger (not console.warn) so this surfaces
-      // in prod error monitoring / ops triage. logger.error (not warn) because it
-      // is an actionable prod misconfiguration — even though the aud claim + DB
-      // role re-check keep it defense-in-depth (not a live hole), the secrets MUST
-      // be distinct. (Kept as a loud log, not a refuse-boot, to avoid crashing a
-      // currently-misconfigured prod.)
-      logger.error(
-        '[jwt-security] HEALTH_JWT_SECRET and PROVIDER_JWT_SECRET are IDENTICAL in production — ' +
-        'the two portals are no longer cryptographically separated; set distinct secrets.',
-      );
-    }
-  }
+  // Production and staging refuse to mint or verify with missing, weak,
+  // placeholder, or shared portal secrets. Dev/test keep the stable fallbacks.
+  assertPortalJwtSecrets();
 
   // PR-1.11: dev fallback uses a STABLE constant rather than Date.now() so
   // that a dev restart does not invalidate every active session. The string
@@ -242,13 +282,12 @@ function verifyRefreshToken(token, type = 'public', config = null) {
   }
 }
 
-// PR-1.11: in production, fail fast at module-load time rather than
-// waiting for the first verifyToken() call. A misconfigured prod
+// PR-1.11: in production/staging, fail fast at module-load time rather than
+// waiting for the first verifyToken() call. A misconfigured deployed
 // container should refuse to start, not crash on the first user login.
-if (process.env.NODE_ENV === 'production') {
-  // getJWTConfiguration throws when health/provider secrets are missing.
-  // We discard the result; we only care about the side effect of
-  // surfacing config errors at startup.
+if (isDeployedNodeEnv(process.env.NODE_ENV)) {
+  // getJWTConfiguration throws when health/provider secrets are missing,
+  // weak, placeholders, or shared across portals.
   getJWTConfiguration();
 }
 
@@ -346,4 +385,7 @@ module.exports = {
   // Exposed for tests / token-rotation flows that need to mint a fresh jti
   // outside the standard generators.
   generateJti,
+  assertPortalJwtSecrets,
+  isWeakJwtSecret,
+  MIN_JWT_SECRET_BYTES,
 };

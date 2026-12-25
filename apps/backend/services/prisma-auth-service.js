@@ -9,7 +9,7 @@ const {
 const crypto = require('crypto');
 const { createLogger } = require('../shared/logger');
 const { maskThaiId, computeLookupHmac } = require('../utils/field-encryption');
-const { identityLookupColumns } = require('./auth/identity-lookup-columns');
+const { identityLookupColumns, hmacLookupEnabled } = require('./auth/identity-lookup-columns');
 const { resolveCanonicalIdForWrite } = require('../shared/fk-token');
 const { hasUsableSecondFactor } = require('../shared/second-factor');
 const { assertAccountCanHoldSession } = require('../shared/account-status');
@@ -22,7 +22,7 @@ const logger = createLogger('auth-service');
 // behaviour is byte-for-byte the current behaviour. The flag is read live (not
 // cached) so a config flip needs no redeploy.
 function useHmacLookup() {
-    return process.env.AUTH_LOOKUP_USE_HMAC === 'true';
+    return hmacLookupEnabled();
 }
 // Sprint 6 C-1/C-2: refresh-token JTI allowlist + MFA challenge are issued
 // via the centralized token-revocation-service so that revocation/rotation

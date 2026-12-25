@@ -46,7 +46,21 @@ const request = require('supertest');
 function buildApp({ production }) {
     const app = express();
     app.use(helmet({
-        contentSecurityPolicy: production ? undefined : false,
+        contentSecurityPolicy: production ? {
+            useDefaults: true,
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'"],
+                imgSrc: ["'self'", 'data:'],
+                connectSrc: ["'self'"],
+                fontSrc: ["'self'"],
+                objectSrc: ["'none'"],
+                frameAncestors: ["'none'"],
+                baseUri: ["'self'"],
+                formAction: ["'self'"],
+            },
+        } : false,
         crossOriginEmbedderPolicy: production ? undefined : false,
     }));
     app.get('/ping', (_req, res) => res.status(200).json({ ok: true }));
@@ -90,6 +104,8 @@ describe('W2-D contract — backend helmet security headers (production branch)'
         expect(res.headers['content-security-policy']).toBeDefined();
         // helmet default CSP locks down to self
         expect(res.headers['content-security-policy']).toMatch(/default-src 'self'/);
+        expect(res.headers['content-security-policy']).not.toContain("'unsafe-eval'");
+        expect(res.headers['content-security-policy']).not.toContain('http://localhost:');
     });
 
     it('emits X-DNS-Prefetch-Control: off (helmet default — privacy)', async () => {

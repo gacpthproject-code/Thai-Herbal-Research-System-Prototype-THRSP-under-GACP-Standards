@@ -16,8 +16,8 @@ function requireAdmin(req, res, next) {
         });
     }
 
-    const canonicalRole = normalizeRole(user.role);
-    if (canonicalRole !== CANONICAL_ROLES.SYSTEM_ADMIN_DTAM) {
+    const canonicalRole = normalizeRole(user.canonicalRole || user.role);
+    if (!canonicalRole || canonicalRole !== CANONICAL_ROLES.SYSTEM_ADMIN_DTAM) {
         logger.warn(
             `[requireAdmin] Access denied for user ${user.id} with role "${user.role}" (canonical: "${canonicalRole}") on ${req.method} ${req.originalUrl}`,
         );
