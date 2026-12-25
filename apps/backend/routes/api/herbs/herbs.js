@@ -20,6 +20,10 @@ const { normalizeRole } = require('../../../shared/canonical-rbac');
 const { safeErrorMessage } = require('../../../shared/api-response');
 const logger = require('../../../shared/logger');
 const { getRequestIp } = require('../../../utils/client-ip');
+const cacheService = require('../../../services/cache-service');
+const { cachedPublicJson } = require('../../../middleware/public-read-cache');
+
+const HERB_READ_TTL = 120;
 
 function sendError(res, error, fallback) {
     const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
@@ -73,8 +77,15 @@ async function emitAudit(req, action, resourceId, metadata) {
  */
 router.get('/', async (req, res) => {
     try {
-        const species = await herbService.listSpecies({ activeOnly: req.query.activeOnly === 'true' });
-        res.json({ success: true, count: species.length, data: species });
+        const activeOnly = req.query.activeOnly === 'true';
+        await cachedPublicJson(req, res, {
+            key: cacheService.herbCatalogKey(`list:${activeOnly ? 'active' : 'all'}`),
+            ttl: HERB_READ_TTL,
+            loader: async () => {
+                const species = await herbService.listSpecies({ activeOnly });
+                return { success: true, count: species.length, data: species };
+            },
+        });
     } catch (error) {
         sendError(res, error, 'Failed to list herbs');
     }
@@ -92,8 +103,14 @@ router.get('/', async (req, res) => {
  */
 router.get('/coverage', async (req, res) => {
     try {
-        const stats = await herbService.getCoverageStats();
-        res.json({ success: true, data: stats });
+        await cachedPublicJson(req, res, {
+            key: cacheService.herbCatalogKey('coverage'),
+            ttl: HERB_READ_TTL,
+            loader: async () => {
+                const stats = await herbService.getCoverageStats();
+                return { success: true, data: stats };
+            },
+        });
     } catch (error) {
         sendError(res, error, 'Failed to compute herb coverage');
     }
@@ -119,8 +136,15 @@ router.get('/coverage', async (req, res) => {
  */
 router.get('/:code', async (req, res) => {
     try {
-        const species = await herbService.getSpecies(req.params.code);
-        res.json({ success: true, data: species });
+        const code = String(req.params.code || '').trim().toUpperCase();
+        await cachedPublicJson(req, res, {
+            key: cacheService.herbCatalogKey(`species:${code}`),
+            ttl: HERB_READ_TTL,
+            loader: async () => {
+                const species = await herbService.getSpecies(req.params.code);
+                return { success: true, data: species };
+            },
+        });
     } catch (error) {
         sendError(res, error, 'Failed to fetch herb');
     }
@@ -161,13 +185,23 @@ router.get('/:code', async (req, res) => {
  */
 router.get('/:code/entries', async (req, res) => {
     try {
-        const result = await herbService.listEntries(req.params.code, {
+        const query = {
             category: req.query.category,
             citedOnly: req.query.cited === 'true',
             page: req.query.page ? Number(req.query.page) : 1,
             pageSize: req.query.pageSize ? Number(req.query.pageSize) : 50,
+        };
+        const code = String(req.params.code || '').trim().toUpperCase();
+        await cachedPublicJson(req, res, {
+            key: cacheService.herbCatalogKey(
+                `entries:${code}:${query.category || ''}:${query.citedOnly ? '1' : '0'}:${query.page}:${query.pageSize}`,
+            ),
+            ttl: HERB_READ_TTL,
+            loader: async () => {
+                const result = await herbService.listEntries(req.params.code, query);
+                return { success: true, data: result };
+            },
         });
-        res.json({ success: true, data: result });
     } catch (error) {
         sendError(res, error, 'Failed to list herb entries');
     }
@@ -182,6 +216,7 @@ router.post('/:code/entries', authenticateProvider, requireAdmin, async (req, re
             actor: { id: req.user?.id },
         });
         await emitAudit(req, 'HERB_ENTRY_CREATED', entry.id, { herbCode: req.params.code, category: entry.category });
+        await cacheService.invalidateHerbCatalog();
         res.status(201).json({ success: true, data: entry });
     } catch (error) {
         sendError(res, error, 'Failed to create herb entry');
@@ -204,6 +239,7 @@ router.post('/:code/entries/import', authenticateProvider, requireAdmin, async (
         await emitAudit(req, 'HERB_ENTRIES_IMPORTED', req.params.code, {
             imported: result.imported, skipped: result.skipped,
         });
+        await cacheService.invalidateHerbCatalog();
         res.json({ success: true, data: result });
     } catch (error) {
         sendError(res, error, 'Failed to import herb entries');
@@ -215,6 +251,7 @@ router.patch('/:code/entries/:id', authenticateProvider, requireAdmin, async (re
     try {
         const entry = await herbService.updateEntry(req.params.id, req.body);
         await emitAudit(req, 'HERB_ENTRY_UPDATED', entry.id, { herbCode: req.params.code });
+        await cacheService.invalidateHerbCatalog();
         res.json({ success: true, data: entry });
     } catch (error) {
         sendError(res, error, 'Failed to update herb entry');
@@ -226,6 +263,7 @@ router.delete('/:code/entries/:id', authenticateProvider, requireAdmin, async (r
     try {
         const result = await herbService.deleteEntry(req.params.id);
         await emitAudit(req, 'HERB_ENTRY_DELETED', req.params.id, { herbCode: req.params.code });
+        await cacheService.invalidateHerbCatalog();
         res.json({ success: true, data: result });
     } catch (error) {
         sendError(res, error, 'Failed to delete herb entry');

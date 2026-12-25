@@ -14,9 +14,19 @@
  */
 
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Transform, pipeline } = require('stream');
+const { promisify } = require('util');
 const express = require('express');
 const router = express.Router();
 const datasetService = require('../../../services/dataset-export-service');
+const {
+    createHerbKnowledgeExportStream,
+} = require('../../../services/streaming-dataset-exporter');
+
+const pipelineAsync = promisify(pipeline);
 const { authenticateProvider } = require('../../../middleware/auth-middleware');
 const { normalizeRole, CANONICAL_ROLES } = require('../../../shared/canonical-rbac');
 const { auditLogger, AuditCategory, AuditSeverity, ResourceType } = require('../../../middleware/audit-logger');
@@ -87,6 +97,66 @@ const sriOf = (hexDigest) => `sha256-${Buffer.from(hexDigest, 'hex').toString('b
 const sha256Sri = (data) => `sha256-${crypto.createHash('sha256').update(data).digest('base64')}`;
 const grouped = (fingerprint) => fingerprint.match(/.{1,4}/g).join(':');
 
+function countExportRows(format, newlineCount, sawContent) {
+    if (!sawContent) {
+        return 0;
+    }
+    if (format === 'csv') {
+        return Math.max(0, newlineCount - 1);
+    }
+    return newlineCount;
+}
+
+/**
+ * One DB scan: hash and spool to a temp file so stampExport records the
+ * exact bytes that later leave on the wire.
+ */
+async function spoolExportStream(readable, format) {
+    const tmpPath = path.join(os.tmpdir(), `gacp-dataset-${crypto.randomBytes(16).toString('hex')}`);
+    const hash = crypto.createHash('sha256');
+    let newlineCount = 0;
+    let sawContent = false;
+    const hasher = new Transform({
+        transform(chunk, encoding, callback) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
+            if (buf.length > 0) {
+                sawContent = true;
+            }
+            hash.update(buf);
+            for (let i = 0; i < buf.length; i += 1) {
+                if (buf[i] === 0x0a) {
+                    newlineCount += 1;
+                }
+            }
+            callback(null, buf);
+        },
+    });
+    try {
+        await pipelineAsync(readable, hasher, fs.createWriteStream(tmpPath));
+    } catch (error) {
+        await fs.promises.unlink(tmpPath).catch(() => {});
+        throw error;
+    }
+    return {
+        tmpPath,
+        sha256: `sha256-${hash.digest('base64')}`,
+        rows: countExportRows(format, newlineCount, sawContent),
+    };
+}
+
+function sendSpooledFile(res, tmpPath) {
+    const cleanup = () => {
+        fs.promises.unlink(tmpPath).catch(() => {});
+    };
+    const outbound = fs.createReadStream(tmpPath);
+    outbound.on('error', cleanup);
+    outbound.on('close', cleanup);
+    res.on('finish', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+    outbound.pipe(res);
+}
+
 /**
  * The audit row of one export, or a refusal: auditLogger.log answers null
  * when it could not write, and an export nobody can trace back must not leave.
@@ -122,8 +192,32 @@ function exportDoor(action, produce) {
             return answerNoOrganization(res);
         }
         try {
-            const { resourceId, format, filename, contentType, body, audit } = await produce(req, scope);
+            const produced = await produce(req, scope);
+            const { resourceId, format, filename, contentType, audit } = produced;
             const { keyFingerprint, manifestSha256, ...counts } = audit;
+            if (produced.openStream) {
+                const source = await Promise.resolve(produced.openStream());
+                const spooled = await spoolExportStream(source, format);
+                try {
+                    await stampExport(req, action, resourceId, {
+                        format,
+                        ...counts,
+                        rows: counts.rows == null ? spooled.rows : counts.rows,
+                        sha256: spooled.sha256,
+                        ...(manifestSha256 ? { manifestSha256: sriOf(manifestSha256) } : {}),
+                        keyFingerprint: grouped(keyFingerprint),
+                    });
+                } catch (error) {
+                    await fs.promises.unlink(spooled.tmpPath).catch(() => {});
+                    throw error;
+                }
+                res.setHeader('Content-Type', contentType);
+                res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+                res.status(200);
+                sendSpooledFile(res, spooled.tmpPath);
+                return undefined;
+            }
+            const body = produced.body;
             await stampExport(req, action, resourceId, {
                 format, ...counts, sha256: sha256Sri(body),
                 ...(manifestSha256 ? { manifestSha256: sriOf(manifestSha256) } : {}),
@@ -149,6 +243,28 @@ router.get('/bundle', noStore, authenticateProvider, requireAdmin, exportDoor('D
     return {
         resourceId: 'bundle', format: 'zip', filename: `gacp-research-dataset-${day}.zip`, contentType: 'application/zip', body: zip,
         audit: { rows, manifestSha256, keyFingerprint: manifest.pseudonymKeyFingerprint },
+    };
+}));
+
+/**
+ * GET /api/datasets/herb-knowledge/export?format=csv|jsonl
+ * Verified herbal knowledge only (CITED + SSRU_VERIFIED). Declared before
+ * /:domain/export so the catalogued research domains stay unchanged.
+ */
+router.get('/herb-knowledge/export', noStore, authenticateProvider, requireAdmin, exportDoor('DATASET_HERB_KNOWLEDGE_EXPORTED', async (req) => {
+    const format = formatOf(req);
+    if (format !== 'csv' && format !== 'jsonl') {
+        throw Object.assign(new Error('format must be csv or jsonl'), { statusCode: 400, code: 'INVALID_FORMAT' });
+    }
+    const herbCode = req.query.herbCode ? String(req.query.herbCode) : null;
+    const openStream = () => createHerbKnowledgeExportStream({ format, herbCode });
+    return {
+        resourceId: 'herb-knowledge',
+        format,
+        filename: `gacp-dataset-herb-knowledge.${format === 'jsonl' ? 'jsonl' : 'csv'}`,
+        contentType: textType(format),
+        openStream,
+        audit: { rows: null, keyFingerprint: crypto.createHash('sha256').update('herb-knowledge').digest('hex').slice(0, 16) },
     };
 }));
 

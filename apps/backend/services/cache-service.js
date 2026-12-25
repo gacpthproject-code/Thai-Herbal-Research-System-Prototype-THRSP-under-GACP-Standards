@@ -22,6 +22,7 @@ class CacheService {
     constructor() {
         this.redis = redis;
         this.defaultTTL = 3600; // 1 hour
+        this.memory = new Map();
         
         // Cache key prefixes
         this.prefixes = {
@@ -31,7 +32,57 @@ class CacheService {
             FARM: 'farm:',
             APPLICATION: 'app:',
             ANALYTICS: 'analytics:',
+            HERB: 'herb:',
+            STANDARDS: 'standards:',
         };
+    }
+
+    /**
+     * Test keeps cache off unless CACHE_MEMORY=1 so existing suites stay isolated.
+     * Redis offline (or missing) falls back to the in-process map.
+     */
+    useMemoryStore() {
+        if (process.env.CACHE_MEMORY === '1') {
+            return true;
+        }
+        if (process.env.NODE_ENV === 'test') {
+            return false;
+        }
+        return !this.redis;
+    }
+
+    memoryGet(key) {
+        const entry = this.memory.get(key);
+        if (!entry) {
+            return null;
+        }
+        if (entry.expiresAt <= Date.now()) {
+            this.memory.delete(key);
+            return null;
+        }
+        return entry.value;
+    }
+
+    memorySet(key, value, ttl) {
+        const seconds = Number.isFinite(ttl) && ttl > 0 ? ttl : this.defaultTTL;
+        this.memory.set(key, { value, expiresAt: Date.now() + seconds * 1000 });
+    }
+
+    memoryDel(key) {
+        this.memory.delete(key);
+    }
+
+    memoryDelPattern(pattern) {
+        const prefix = String(pattern || '').replace(/\*$/, '');
+        for (const key of [...this.memory.keys()]) {
+            if (key.startsWith(prefix)) {
+                this.memory.delete(key);
+            }
+        }
+    }
+
+    clearMemory() {
+        this.memory.clear();
     }
 
     // GENERIC CACHE OPERATIONS
@@ -42,6 +93,14 @@ class CacheService {
      * @returns {Promise<any>} Cached value or null
      */
     async get(key) {
+        if (process.env.NODE_ENV === 'test' && process.env.CACHE_MEMORY !== '1') {
+            return null;
+        }
+        if (this.useMemoryStore()) {
+            const value = this.memoryGet(key);
+            logger.debug({ key, hit: value !== null }, value !== null ? 'Cache hit' : 'Cache miss');
+            return value;
+        }
         try {
             const value = await this.redis.get(key);
             if (value) {
@@ -52,7 +111,8 @@ class CacheService {
             return null;
         } catch (error) {
             logger.error({ error, key }, 'Cache get error');
-            return null;
+            const fallback = this.memoryGet(key);
+            return fallback;
         }
     }
 
@@ -63,6 +123,14 @@ class CacheService {
      * @param {number} ttl - Time to live in seconds
      */
     async set(key, value, ttl = this.defaultTTL) {
+        if (process.env.NODE_ENV === 'test' && process.env.CACHE_MEMORY !== '1') {
+            return;
+        }
+        this.memorySet(key, value, ttl);
+        if (this.useMemoryStore()) {
+            logger.debug({ key, ttl }, 'Cache set');
+            return;
+        }
         try {
             await this.redis.setex(key, ttl, JSON.stringify(value));
             logger.debug({ key, ttl }, 'Cache set');
@@ -76,6 +144,14 @@ class CacheService {
      * @param {string} key - Cache key
      */
     async del(key) {
+        this.memoryDel(key);
+        if (process.env.NODE_ENV === 'test' && process.env.CACHE_MEMORY !== '1') {
+            return;
+        }
+        if (this.useMemoryStore()) {
+            logger.debug({ key }, 'Cache delete');
+            return;
+        }
         try {
             await this.redis.del(key);
             logger.debug({ key }, 'Cache delete');
@@ -89,6 +165,14 @@ class CacheService {
      * @param {string} pattern - Key pattern (e.g., 'cert:*')
      */
     async delPattern(pattern) {
+        this.memoryDelPattern(pattern);
+        if (process.env.NODE_ENV === 'test' && process.env.CACHE_MEMORY !== '1') {
+            return;
+        }
+        if (this.useMemoryStore()) {
+            logger.debug({ pattern }, 'Cache pattern delete');
+            return;
+        }
         try {
             const keys = await this.redis.keys(pattern);
             if (keys.length > 0) {
@@ -211,6 +295,22 @@ class CacheService {
      */
     async invalidateMasterData() {
         await this.delPattern(`${this.prefixes.MASTER_DATA}*`);
+    }
+
+    herbCatalogKey(suffix) {
+        return `${this.prefixes.HERB}${suffix}`;
+    }
+
+    async invalidateHerbCatalog() {
+        await this.delPattern(`${this.prefixes.HERB}*`);
+    }
+
+    standardsKey(suffix) {
+        return `${this.prefixes.STANDARDS}${suffix}`;
+    }
+
+    async invalidateStandards() {
+        await this.delPattern(`${this.prefixes.STANDARDS}*`);
     }
 
     // FARM CACHE

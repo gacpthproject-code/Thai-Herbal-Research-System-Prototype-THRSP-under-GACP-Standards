@@ -19,6 +19,7 @@
 
 const crypto = require('crypto');
 const { computeLookupHmac } = require('../../utils/field-encryption');
+const { isWeakJwtSecret } = require('../../config/jwt-security');
 
 const AUTH_TYPE_HEALTH = 'HEALTH_ID';
 const AUTH_TYPE_PROVIDER = 'PROVIDER_ID';
@@ -81,6 +82,19 @@ function assertAuthLookupHmacReady(env = process.env) {
             + `missing or shorter than ${MIN_LOOKUP_HMAC_SECRET_BYTES} bytes.`,
         );
     }
+    if (isWeakJwtSecret(secret) || isPlaceholderSecret(secret)) {
+        throw new Error(
+            'CRITICAL: AUTH_LOOKUP_HMAC_KEY (or ENCRYPTION_KEY) is weak, a placeholder, or shorter than 32 bytes.',
+        );
+    }
+}
+
+/** Example values shipped in .env.example and other obvious stand-ins. */
+function isPlaceholderSecret(secret) {
+    const value = String(secret || '');
+    return /must[_-]?be[_-]?32/i.test(value)
+        || /random[_-]?string/i.test(value)
+        || /not[_-]?for[_-]?production/i.test(value);
 }
 
 /**
@@ -124,4 +138,5 @@ module.exports = {
     resolveAuthLookupHmacSecret,
     assertAuthLookupHmacReady,
     identityLookupColumns,
+    isPlaceholderSecret,
 };

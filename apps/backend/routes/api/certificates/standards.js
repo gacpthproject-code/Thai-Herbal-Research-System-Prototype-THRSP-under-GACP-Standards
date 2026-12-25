@@ -8,6 +8,8 @@ const { organizationScope, answerNoOrganization, DENY_ALL } = require('../../../
 const { isApplicationVisibleTo } = require('../../../middleware/require-visible-application');
 const { ERROR_CODES } = require('../../../shared/error-codes');
 const logger = require('../../../shared/logger');
+const cacheService = require('../../../services/cache-service');
+const { cachedPublicJson } = require('../../../middleware/public-read-cache');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,9 +18,15 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * The three standards the analyzer compares, each with the documents it was read from.
  * Public reference content, no PII.
  */
-router.get('/', (req, res) => {
-    const { standards } = standardsAnalyzer.getComparison();
-    res.json({ success: true, count: standards.length, data: standards });
+router.get('/', async (req, res) => {
+    await cachedPublicJson(req, res, {
+        key: cacheService.standardsKey('list'),
+        ttl: 300,
+        loader: async () => {
+            const { standards } = standardsAnalyzer.getComparison();
+            return { success: true, count: standards.length, data: standards };
+        },
+    });
 });
 
 /**
@@ -43,13 +51,19 @@ router.get('/comparison/export.csv', authenticateProvider, (req, res) => {
  * สัญญา C05F680149 ต้นแบบที่ 1.3 — ตารางเปรียบเทียบ 10 ประเทศอาเซียน (ฉบับร่าง)
  * NOTE: must be declared BEFORE the parameterized /:code route.
  */
-router.get('/asean/comparison', (req, res) => {
-    const rows = standardsAnalyzer.getAseanComparison();
-    res.json({
-        success: true,
-        count: rows.length,
-        data: rows,
-        note: 'ฉบับร่าง เรียบเรียงเมื่อ ก.ค. 2569 ยังไม่ได้ตรวจกับแหล่งทางการของแต่ละประเทศ',
+router.get('/asean/comparison', async (req, res) => {
+    await cachedPublicJson(req, res, {
+        key: cacheService.standardsKey('asean'),
+        ttl: 300,
+        loader: async () => {
+            const rows = standardsAnalyzer.getAseanComparison();
+            return {
+                success: true,
+                count: rows.length,
+                data: rows,
+                note: 'ฉบับร่าง เรียบเรียงเมื่อ ก.ค. 2569 ยังไม่ได้ตรวจกับแหล่งทางการของแต่ละประเทศ',
+            };
+        },
     });
 });
 

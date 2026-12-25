@@ -91,7 +91,12 @@ async function listSpecies({ activeOnly = false } = {}) {
     const [species, cited] = await Promise.all([
         prisma.herbSpecies.findMany({
             where: activeOnly ? { isActive: true } : {},
-            include: { _count: { select: { entries: true } } },
+            select: {
+                id: true, code: true, nameTH: true, nameEN: true, scientificName: true,
+                familyName: true, isPrimary: true, isControlled: true, isActive: true,
+                sortOrder: true, description: true,
+                _count: { select: { entries: true } },
+            },
             orderBy: { sortOrder: 'asc' },
         }),
         citedCountsByHerb(),
@@ -130,6 +135,11 @@ async function listEntries(code, { category, citedOnly = false, page = 1, pageSi
     const [entries, total] = await Promise.all([
         prisma.herbKnowledgeEntry.findMany({
             where,
+            select: {
+                id: true, herbCode: true, category: true, title: true, content: true,
+                valueNumber: true, unit: true, source: true, sortOrder: true,
+                verificationStatus: true, isActive: true,
+            },
             orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
             skip: (safePage - 1) * safeSize,
             take: safeSize,
