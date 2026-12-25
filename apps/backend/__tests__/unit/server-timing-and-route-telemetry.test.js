@@ -13,6 +13,9 @@ const {
     getRouteTelemetrySummary,
     resetRouteTelemetry,
     isRouteTelemetryEnabled,
+    MAX_ROUTE_KEYS,
+    UNMATCHED_ROUTE,
+    OVERFLOW_ROUTE,
 } = require('../../middleware/route-telemetry');
 
 const ORIGINAL_FLAG = process.env.ENABLE_ROUTE_TELEMETRY;
@@ -49,6 +52,32 @@ describe('Server-Timing middleware', () => {
         const res = await request(buildApp()).get('/missing');
         expect(res.status).toBe(404);
         expect(res.headers['server-timing']).toMatch(/^app;dur=\d+(\.\d+)?$/);
+    });
+
+    test('appends app;dur= to a pre-existing Server-Timing header', async () => {
+        const app = express();
+        app.use(serverTiming);
+        app.get('/timed', (_req, res) => {
+            res.setHeader('Server-Timing', 'db;dur=3.2');
+            res.json({ ok: true });
+        });
+
+        const res = await request(app).get('/timed');
+        expect(res.status).toBe(200);
+        expect(res.headers['server-timing']).toMatch(/^db;dur=3\.2, app;dur=\d+(\.\d+)?$/);
+    });
+
+    test('appends app;dur= when Server-Timing was set as a string array', async () => {
+        const app = express();
+        app.use(serverTiming);
+        app.get('/timed', (_req, res) => {
+            res.setHeader('Server-Timing', ['db;dur=3.2', 'cache;dur=1.0']);
+            res.json({ ok: true });
+        });
+
+        const res = await request(app).get('/timed');
+        expect(res.status).toBe(200);
+        expect(res.headers['server-timing']).toMatch(/^db;dur=3\.2, cache;dur=1\.0, app;dur=\d+(\.\d+)?$/);
     });
 });
 
@@ -99,5 +128,39 @@ describe('route telemetry guard', () => {
         expect(res.body.data.enabled).toBe(true);
         expect(res.body.data.routes.some((row) => row.routePath === '/ping/:id' && row.count === 1)).toBe(true);
         expect(res.headers['server-timing']).toMatch(/^app;dur=/);
+    });
+
+    test('unmatched routes bucket into __UNMATCHED__ so 404 scans cannot grow the Map', async () => {
+        process.env.ENABLE_ROUTE_TELEMETRY = 'true';
+        const app = buildApp();
+
+        await request(app).get('/scan-one');
+        await request(app).get('/scan-two');
+        await request(app).get('/scan-three');
+
+        const summary = getRouteTelemetrySummary();
+        expect(summary.routeCount).toBe(1);
+        expect(summary.routes[0]).toMatchObject({
+            method: 'GET',
+            routePath: UNMATCHED_ROUTE,
+            count: 3,
+        });
+    });
+
+    test('caps the hits Map at MAX_ROUTE_KEYS and buckets extras into __OVERFLOW__', async () => {
+        process.env.ENABLE_ROUTE_TELEMETRY = 'true';
+        const app = express();
+        app.use(routeTelemetry);
+        for (let i = 0; i < MAX_ROUTE_KEYS + 3; i += 1) {
+            app.get(`/cap/${i}`, (_req, res) => res.end('ok'));
+        }
+
+        for (let i = 0; i < MAX_ROUTE_KEYS + 3; i += 1) {
+            await request(app).get(`/cap/${i}`);
+        }
+
+        const summary = getRouteTelemetrySummary();
+        expect(summary.routeCount).toBe(MAX_ROUTE_KEYS + 1);
+        expect(summary.routes.some((row) => row.routePath === OVERFLOW_ROUTE && row.count === 3)).toBe(true);
     });
 });

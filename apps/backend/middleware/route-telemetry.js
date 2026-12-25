@@ -8,22 +8,44 @@
  *   (method, routePath) -> { count, lastHitAt }.
  * routePath prefers the Express route template (req.baseUrl + req.route.path)
  * so /applications/:id does not explode into one key per id.
+ *
+ * Unmatched requests (404 scans) collapse to __UNMATCHED__. A hard cap of
+ * MAX_ROUTE_KEYS keeps the Map from growing without bound; new keys past
+ * the cap land in __OVERFLOW__.
  */
 
 const hits = new Map();
+const MAX_ROUTE_KEYS = 1000;
+const UNMATCHED_ROUTE = '__UNMATCHED__';
+const OVERFLOW_ROUTE = '__OVERFLOW__';
 
 function isRouteTelemetryEnabled() {
     return String(process.env.ENABLE_ROUTE_TELEMETRY || '').trim().toLowerCase() === 'true';
 }
 
 function resolveRoutePath(req) {
-    if (req.route && req.route.path) {
+    if (!req.route) {
+        return UNMATCHED_ROUTE;
+    }
+    if (req.route.path) {
         const base = req.baseUrl || '';
         const path = req.route.path === '/' ? '' : String(req.route.path);
         return `${base}${path}` || '/';
     }
-    const raw = String(req.path || req.originalUrl || '/');
-    return raw.split('?')[0] || '/';
+    return UNMATCHED_ROUTE;
+}
+
+function recordHit(method, routePath) {
+    let path = routePath;
+    let key = `${method} ${path}`;
+    if (!hits.has(key) && hits.size >= MAX_ROUTE_KEYS) {
+        path = OVERFLOW_ROUTE;
+        key = `${method} ${path}`;
+    }
+    const current = hits.get(key) || { method, routePath: path, count: 0, lastHitAt: null };
+    current.count += 1;
+    current.lastHitAt = new Date().toISOString();
+    hits.set(key, current);
 }
 
 function routeTelemetry(req, res, next) {
@@ -33,12 +55,7 @@ function routeTelemetry(req, res, next) {
 
     res.on('finish', () => {
         const method = String(req.method || 'GET').toUpperCase();
-        const routePath = resolveRoutePath(req);
-        const key = `${method} ${routePath}`;
-        const current = hits.get(key) || { method, routePath, count: 0, lastHitAt: null };
-        current.count += 1;
-        current.lastHitAt = new Date().toISOString();
-        hits.set(key, current);
+        recordHit(method, resolveRoutePath(req));
     });
 
     return next();
@@ -70,4 +87,7 @@ module.exports = {
     getRouteTelemetrySummary,
     resetRouteTelemetry,
     isRouteTelemetryEnabled,
+    MAX_ROUTE_KEYS,
+    UNMATCHED_ROUTE,
+    OVERFLOW_ROUTE,
 };
