@@ -53,8 +53,6 @@ const KEEP_MODELS = new Set([
     'Organization',
     'RoleGroup',
     'DocumentTemplate',
-    'BankAccount',
-    'IssuerBankAccount',
     'ReceiptSequence',
     'SystemConfig',
     'WizardStepConfig',
@@ -68,7 +66,7 @@ const KEEP_MODELS = new Set([
 ]);
 
 // Finance tables that MUST still hold rows after the wipe (sanity gate).
-const FINANCE_GUARD_TABLES = ['bank_accounts', 'receipt_sequences'];
+const FINANCE_GUARD_TABLES = ['receipt_sequences'];
 
 function parseDbName(url) {
     try {

@@ -46,6 +46,14 @@ model AuditLog {
   currentHash   String @unique
   hashAlgorithm String @default("SHA-256")
 
+  /// When the underlying business event happened. Distinct from recordedAt
+  /// (when this row was written). A lag beyond the helper threshold, or an
+  /// eventOccurredAt after recordedAt, is flagged isBackdated.
+  eventOccurredAt DateTime?
+  /// Server clock at INSERT. Append-only trigger refuses later UPDATE/DELETE.
+  recordedAt      DateTime  @default(now())
+  isBackdated     Boolean   @default(false)
+
   // Tenancy (ADR-014, Phase 1)
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -64,6 +72,8 @@ model AuditLog {
   // NOTE: createdAt is @map("timestamp"); Prisma names the index from the field (createdAt).
   @@index([actorId, createdAt(sort: Desc)], map: "audit_logs_actorId_createdAt_idx")
   @@index([resourceType, resourceId, createdAt(sort: Desc)], map: "audit_logs_resourceType_resourceId_createdAt_idx")
+  @@index([organizationId, recordedAt(sort: Desc)], map: "audit_logs_organizationId_recordedAt_idx")
+  @@index([isBackdated, recordedAt(sort: Desc)], map: "audit_logs_isBackdated_recordedAt_idx")
   @@map("audit_logs")
 }
 

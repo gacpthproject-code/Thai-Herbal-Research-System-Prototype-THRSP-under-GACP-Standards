@@ -783,7 +783,7 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
         expect(db.statements).not.toContain('COMMIT -> silently ROLLBACK (tx was aborted)');
     });
 
-    test('[F3] cert-hook failure with onAudit:false stays silent (tri-state preserved)', async () => {
+    test('[F3] cert-hook failure on APPROVED still writes audit rows even when onAudit:false', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
         mockCertState.generateCertificate = jest.fn(async () => { throw new Error('cert mint exploded'); });
@@ -792,7 +792,8 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
             writeApplicationStatus(baseArgs(db.client, { fromStatus: 'AUDIT_PASSED', toStatus: 'APPROVED', actorRole: 'certificate_approver', onAudit: false })),
         ).rejects.toMatchObject({ code: 'CERT_AUTO_GEN_FAILED' });
 
-        expect(db.transitionRows()).toHaveLength(0);
+        // F-FINAL-APPROVAL-NO-AUDIT: APPROVED cannot be silenced by onAudit:false.
+        expect(db.transitionRows().length).toBeGreaterThan(0);
         expect(db.committed.status).toBe('AUDIT_PASSED');
     });
 

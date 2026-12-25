@@ -75,6 +75,22 @@ const tileOrigin = configuredTileOrigin();
  */
 const errorIngestOrigin = sentryIngestOrigin();
 
+// Production CSP drops 'unsafe-eval' and http://localhost:*. Dev/test keep
+// them so Next.js HMR and the local API origin still work.
+const allowDevCsp =
+    process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+const scriptSrc = allowDevCsp
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://js.stripe.com https://*.js.stripe.com"
+    : "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://js.stripe.com https://*.js.stripe.com";
+const connectSrc = [
+    "connect-src 'self'",
+    backendOrigin,
+    'https://cloudflareinsights.com',
+    'https://api.stripe.com',
+    allowDevCsp ? 'http://localhost:*' : '',
+    errorIngestOrigin || '',
+].filter(Boolean).join(' ');
+
 // W2-D: exported as a NAMED const so security-headers-middleware.test.ts
 // can pin every directive without spinning up a NextRequest. The literal
 // MUST remain a static object so the test can compare against a known
@@ -98,8 +114,8 @@ export const securityHeaders = {
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
     'Content-Security-Policy': [
         "default-src 'self'",
-        // 'unsafe-inline' + 'unsafe-eval' kept temporarily for ThemeScript +
-        // Next.js dev/runtime; tracked for nonce migration in Phase A6.
+        // 'unsafe-inline' remains for ThemeScript; 'unsafe-eval' is admitted
+        // only on development/test for Next.js HMR. Production omits it.
         // static.cloudflareinsights.com = CF Web Analytics beacon, auto-injected
         // at the Cloudflare edge (gacpth.com is CF-proxied). Allowlisted so it
         // loads instead of throwing a CSP violation console error on every page.
@@ -110,7 +126,7 @@ export const securityHeaders = {
         // the Address Element only — unused here and forbidden by the
         // sovereignty gate — so it is left out. Pinned against the served
         // header by src/__tests__/csp-admits-stripe-promptpay.test.ts.
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://js.stripe.com https://*.js.stripe.com",
+        scriptSrc,
         // v3.5.1 (2026-04-28): self-host all fonts via @fontsource — drop
         // fonts.googleapis.com / fonts.gstatic.com from style-src + font-src.
         // 'unsafe-inline' for style-src remains needed by Tailwind JIT
@@ -128,8 +144,8 @@ export const securityHeaders = {
         `img-src 'self' data: blob: ${backendOrigin}${tileOrigin ? ` ${tileOrigin}` : ''}`,
         "font-src 'self' data:",
         // v3.5.1: tighten connect-src — drop wildcard `https:` that
-        // effectively allowed any HTTPS endpoint. Keep `http://localhost:*`
-        // for local dev (Next dev server makes its own HMR connections).
+        // effectively allowed any HTTPS endpoint. `http://localhost:*` is
+        // admitted only on development/test (Next HMR). Production omits it.
         // Google's identitytoolkit + securetoken domains were allowlisted here
         // for a Firebase Auth login path. That path was removed under the
         // data-sovereignty requirement, so the browser must no longer be able
@@ -142,7 +158,7 @@ export const securityHeaders = {
         // host on that list is left out for the reason given at script-src).
         // errorIngestOrigin: the Sentry ingest host of the baked DSN, only when
         // one is set (off by default).
-        `connect-src 'self' ${backendOrigin} https://cloudflareinsights.com https://api.stripe.com http://localhost:*${errorIngestOrigin ? ` ${errorIngestOrigin}` : ''}`,
+        connectSrc,
         // openstreetmap.org was allowlisted here for an <iframe> on the
         // establishment detail page whose src carried the farm's exact
         // coordinates — a foreign server learned the precise location of a Thai

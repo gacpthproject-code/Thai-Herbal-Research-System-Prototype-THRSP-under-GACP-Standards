@@ -69,6 +69,7 @@ describe('the row it builds', () => {
         file: FILE, labName: 'ห้องปฏิบัติการกลาง', reportNumber: 'TR-2569-001',
         reportedAt: '2026-09-15', verificationCode: 'ABCD-1234', uploadedBy: 'user-1',
         fileUrl: '/uploads/lab/stored.pdf',
+        fileHash: 'a'.repeat(64),
     };
 
     test('is FARMER_UPLOADED until an officer says otherwise', () => {
@@ -95,9 +96,11 @@ describe('the row it builds', () => {
         });
     });
 
-    test('an unusable reportedAt becomes null, never an Invalid Date', () => {
-        expect(buildLabResultRow({ ...base, reportedAt: 'ไม่ใช่วันที่' }).reportedAt).toBeNull();
-        expect(buildLabResultRow({ ...base, reportedAt: undefined }).reportedAt).toBeNull();
+    test('an unusable reportedAt is refused — COA validity needs a real report date', () => {
+        expect(() => buildLabResultRow({ ...base, reportedAt: 'ไม่ใช่วันที่' }))
+            .toThrow(expect.objectContaining({ code: 'COA_REPORTED_AT_INVALID' }));
+        expect(() => buildLabResultRow({ ...base, reportedAt: undefined }))
+            .toThrow(expect.objectContaining({ code: 'COA_REPORTED_AT_REQUIRED' }));
     });
 
     test('trims the lab name rather than storing the spaces', () => {

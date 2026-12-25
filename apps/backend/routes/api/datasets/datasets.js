@@ -35,6 +35,14 @@ function noStore(req, res, next) {
 }
 
 function requireAdmin(req, res, next) {
+    if (!req.user) {
+        return res.status(401).json({
+            success: false,
+            error: 'Unauthorized',
+            message: 'Authentication required',
+            code: 'NO_TOKEN',
+        });
+    }
     if (!mayExport(req.user)) {
         const row = ERROR_CODES.DATASET_EXPORT_FORBIDDEN;
         return res.status(row.httpStatus).json({ success: false, error: row.code, message: row.messageTh });

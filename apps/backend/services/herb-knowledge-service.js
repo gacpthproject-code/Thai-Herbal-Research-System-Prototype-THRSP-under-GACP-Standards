@@ -26,6 +26,10 @@ const CATEGORIES = Object.freeze([
 
 const KPI_TARGET_PER_HERB = 300;
 
+const VERIFIED_STATUSES = Object.freeze(['CITED', 'SSRU_VERIFIED']);
+const VERIFIED = Object.freeze({ verificationStatus: { in: [...VERIFIED_STATUSES] } });
+const DRAFT = Object.freeze({ verificationStatus: 'AI_DRAFT' });
+
 // A cited entry names a document someone can open: "<document> · <url> · เข้าถึง <date>".
 const CITED = Object.freeze({ source: { contains: '://' } });
 const MAX_PAGE_SIZE = 200;
@@ -71,7 +75,14 @@ async function _getSpeciesOr404(code) {
 
 async function citedCountsByHerb() {
     const grouped = await prisma.herbKnowledgeEntry.groupBy({
-        by: ['herbCode'], where: { isActive: true, ...CITED }, _count: { _all: true },
+        by: ['herbCode'], where: { isActive: true, ...VERIFIED }, _count: { _all: true },
+    });
+    return new Map(grouped.map(g => [g.herbCode, g._count?._all ?? 0]));
+}
+
+async function draftCountsByHerb() {
+    const grouped = await prisma.herbKnowledgeEntry.groupBy({
+        by: ['herbCode'], where: { isActive: true, ...DRAFT }, _count: { _all: true },
     });
     return new Map(grouped.map(g => [g.herbCode, g._count?._all ?? 0]));
 }
@@ -100,7 +111,7 @@ async function getSpecies(code) {
         throw httpError(404, 'HERB_NOT_FOUND', `Unknown herb species: ${normalized}`);
     }
     const { _count, ...rest } = species;
-    const citedCount = await prisma.herbKnowledgeEntry.count({ where: { herbCode: rest.code, isActive: true, ...CITED } });
+    const citedCount = await prisma.herbKnowledgeEntry.count({ where: { herbCode: rest.code, isActive: true, ...VERIFIED } });
     return { ...rest, entryCount: _count?.entries ?? 0, citedCount };
 }
 
@@ -113,7 +124,7 @@ async function listEntries(code, { category, citedOnly = false, page = 1, pageSi
         herbCode: species.code,
         isActive: true,
         ...(category ? { category: normalizeCode(category) } : {}),
-        ...(citedOnly ? CITED : {}),
+        ...(citedOnly ? VERIFIED : {}),
     };
 
     const [entries, total] = await Promise.all([
@@ -156,7 +167,12 @@ async function createEntry(code, payload, { actor } = {}) {
         throw httpError(400, 'HERB_ENTRY_INVALID', `Invalid herb entry: ${check.error}`);
     }
     const entry = await prisma.herbKnowledgeEntry.create({
-        data: { herbCode: species.code, ...check.value }, // scalar FK, no nested connect
+        data: {
+            herbCode: species.code,
+            speciesId: species.id,
+            verificationStatus: payload?.verificationStatus || (check.value.source && String(check.value.source).includes('://') ? 'CITED' : 'AI_DRAFT'),
+            ...check.value,
+        },
     });
     logger.info(`[Herb] entry created: ${entry.id} (${species.code}/${check.value.category}) by ${actor?.id || '?'}`);
     return entry;
@@ -227,7 +243,12 @@ async function bulkImportEntries(code, rows, { actor } = {}) {
     list.forEach((row, index) => {
         const check = _validateEntry(row);
         if (check.ok) {
-            valid.push({ herbCode: species.code, ...check.value });
+            valid.push({
+                herbCode: species.code,
+                speciesId: species.id,
+                verificationStatus: row?.verificationStatus || (check.value.source && String(check.value.source).includes('://') ? 'CITED' : 'AI_DRAFT'),
+                ...check.value,
+            });
         } else {
             errors.push({ row: index + 1, error: check.error });
         }
@@ -241,18 +262,29 @@ async function bulkImportEntries(code, rows, { actor } = {}) {
     return { herbCode: species.code, imported: valid.length, skipped: errors.length, errors };
 }
 
-/** KPI A7 coverage: entry count per herb vs the ≥300 target, and how many of them cite a document. */
+/** KPI A7 coverage: verifiedCount / meets300 count ONLY CITED + SSRU_VERIFIED. */
 async function getCoverageStats() {
-    const [species, grouped, cited] = await Promise.all([
+    const [species, grouped, cited, drafts] = await Promise.all([
         prisma.herbSpecies.findMany({ orderBy: { sortOrder: 'asc' } }),
         prisma.herbKnowledgeEntry.groupBy({ by: ['herbCode'], _count: { _all: true } }),
         citedCountsByHerb(),
+        draftCountsByHerb(),
     ]);
     const countByCode = new Map(grouped.map(g => [g.herbCode, g._count?._all ?? 0]));
 
     const herbs = species.map((s) => {
         const count = countByCode.get(s.code) ?? 0;
-        return { code: s.code, nameTH: s.nameTH, count, cited: cited.get(s.code) ?? 0, meets300: count >= KPI_TARGET_PER_HERB };
+        const verifiedCount = cited.get(s.code) ?? 0;
+        const draftCount = drafts.get(s.code) ?? 0;
+        return {
+            code: s.code,
+            nameTH: s.nameTH,
+            count,
+            cited: verifiedCount,
+            verifiedCount,
+            draftCount,
+            meets300: verifiedCount >= KPI_TARGET_PER_HERB,
+        };
     });
 
     return {
@@ -261,6 +293,8 @@ async function getCoverageStats() {
         herbsMeetingTarget: herbs.filter(h => h.meets300).length,
         totalEntries: herbs.reduce((acc, h) => acc + h.count, 0),
         totalCited: herbs.reduce((acc, h) => acc + h.cited, 0),
+        totalVerified: herbs.reduce((acc, h) => acc + h.verifiedCount, 0),
+        totalDraft: herbs.reduce((acc, h) => acc + h.draftCount, 0),
         herbs,
     };
 }
@@ -268,6 +302,7 @@ async function getCoverageStats() {
 module.exports = {
     CATEGORIES,
     KPI_TARGET_PER_HERB,
+    VERIFIED_STATUSES,
     listSpecies,
     getSpecies,
     listEntries,

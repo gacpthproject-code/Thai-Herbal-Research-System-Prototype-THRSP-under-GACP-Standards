@@ -34,6 +34,7 @@ const logger = require('../shared/logger');
 // User.role vocabulary (canonical, lowercase) — distinct from the ROLES
 // constant below, which is the EntityMember.role vocabulary (OWNER/ADMIN/…).
 const { CANONICAL_ROLES, normalizeRole } = require('../shared/canonical-rbac');
+const { hmacLookupEnabled } = require('./auth/identity-lookup-columns');
 
 // STAGE B2 (detokenize RFC) — keyed-HMAC lookup substrate for the personal
 // INDIVIDUAL entity's national ID. Reuse the SAME `AUTH_LOOKUP_USE_HMAC` switch
@@ -41,7 +42,7 @@ const { CANONICAL_ROLES, normalizeRole } = require('../shared/canonical-rbac');
 // decision; already true on prod+staging). Flag OFF = today's unkeyed-SHA-256
 // `thaiCitizenIdHash` behaviour, byte-for-byte.
 function useHmacLookup() {
-    return process.env.AUTH_LOOKUP_USE_HMAC === 'true';
+    return hmacLookupEnabled();
 }
 
 const TYPES = Object.freeze({

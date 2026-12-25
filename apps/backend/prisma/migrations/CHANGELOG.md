@@ -30,6 +30,19 @@ Before merging a PR that ships a destructive migration:
 
 ## Destructive migrations on record
 
+### `20261225120000_phase1b_clean_schema_gacp`
+
+- **What**: Drops 10 unused GACP/post-harvest models and 9 out-of-scope
+  accounting models (108 → 89). Adds herb verification fields, NC severity,
+  COA accreditation/expiry, AuditLog event/recorded timestamps, composite
+  indexes, and an append-only trigger on `audit_logs`.
+- **Why**: Phase 1B schema clean + GACP data integrity. Books live outside
+  this system; StripeWebhookEvent remains the webhook idempotency lock.
+- **Rollback**: restore from `pg_dump`. Dropped tables are not reconstructed
+  by this migration. Trigger rollback is in
+  `prisma/sql/phase1b_audit_logs_append_only.sql`.
+- **Backup needed**: yes — full database before apply.
+
 ### `20260115092309_add_gacp_inputs`
 
 - **What**: Despite the name "add", drops 13 columns from `harvest_batches`

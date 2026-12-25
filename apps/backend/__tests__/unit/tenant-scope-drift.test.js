@@ -43,11 +43,9 @@ const KNOWN_DRIFT = {
     //    explicitly; adding them to the registry also enables the org READ
     //    backstop (TENANT_READ_ORG_SCOPE), which changes the rows financial
     //    reports/reconciliation see — owner-gated, re-verify on staging first.
-    BankAccount: 'C3-01 billing drift — creates pass organizationId explicitly; registry add = read-backstop change (owner-gated)',
     // Quotation was exempted here until F-G4-64 (2026-08-28): it is now IN the
     // registry (coordinator ruling 6 is the owner decision this list waits for),
     // so its exemption is deleted — this list only shrinks.
-    PeriodClose: 'C3-01 billing drift (found by this scan, not in the original audit) — same class as BankAccount',
     // ── Entity domain (Wave C): scoped via the separate legal-applicant Entity
     //    dimension (ENTITY_SCOPED_MODELS / entity-service sets organizationId
     //    explicitly). Tenant-registry membership is a deliberate non-goal.

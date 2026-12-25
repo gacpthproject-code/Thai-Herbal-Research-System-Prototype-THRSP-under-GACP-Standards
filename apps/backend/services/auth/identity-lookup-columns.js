@@ -23,9 +23,64 @@ const { computeLookupHmac } = require('../../utils/field-encryption');
 const AUTH_TYPE_HEALTH = 'HEALTH_ID';
 const AUTH_TYPE_PROVIDER = 'PROVIDER_ID';
 
-/** ธงเดียวกับที่ประตูล็อกอินใช้ตัดสินว่าจะค้นหาจากคอลัมน์ไหน */
+const MIN_LOOKUP_HMAC_SECRET_BYTES = 32;
+
+function isDeployedNodeEnv(nodeEnv) {
+    return nodeEnv === 'production' || nodeEnv === 'staging';
+}
+
+/**
+ * ธงเดียวกับที่ประตูล็อกอินใช้ตัดสินว่าจะค้นหาจากคอลัมน์ไหน
+ *
+ * Explicit "true"/"false" always wins. When unset:
+ *   - production / staging → ON (fail-closed default)
+ *   - development / test → OFF (legacy SHA-256 columns; existing tests stay green)
+ */
 function hmacLookupEnabled(env = process.env) {
-    return String(env.AUTH_LOOKUP_USE_HMAC) === 'true';
+    const raw = env.AUTH_LOOKUP_USE_HMAC;
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+        const nodeEnv = env.NODE_ENV || process.env.NODE_ENV;
+        return isDeployedNodeEnv(nodeEnv);
+    }
+    return String(raw) === 'true';
+}
+
+/**
+ * Secret that `computeLookupHmac` will actually key off: dedicated
+ * AUTH_LOOKUP_HMAC_KEY when set, otherwise ENCRYPTION_KEY.
+ */
+function resolveAuthLookupHmacSecret(env = process.env) {
+    const dedicated = env.AUTH_LOOKUP_HMAC_KEY;
+    if (dedicated !== undefined && dedicated !== null && String(dedicated).length > 0) {
+        return String(dedicated);
+    }
+    return env.ENCRYPTION_KEY ? String(env.ENCRYPTION_KEY) : '';
+}
+
+/**
+ * Production/staging refuse to start when HMAC lookup is on and the key is
+ * missing or shorter than 32 bytes. Dev/test stay ergonomic.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @throws {Error}
+ */
+function assertAuthLookupHmacReady(env = process.env) {
+    const nodeEnv = env.NODE_ENV || process.env.NODE_ENV || 'development';
+    if (!isDeployedNodeEnv(nodeEnv)) {
+        return;
+    }
+    if (!hmacLookupEnabled(env)) {
+        return;
+    }
+    const secret = resolveAuthLookupHmacSecret(env);
+    const bytes = Buffer.byteLength(secret, 'utf8');
+    if (!secret || bytes < MIN_LOOKUP_HMAC_SECRET_BYTES) {
+        throw new Error(
+            'CRITICAL: AUTH_LOOKUP_USE_HMAC is enabled in production/staging, but the lookup HMAC '
+            + 'secret (AUTH_LOOKUP_HMAC_KEY, or ENCRYPTION_KEY when the dedicated key is unset) is '
+            + `missing or shorter than ${MIN_LOOKUP_HMAC_SECRET_BYTES} bytes.`,
+        );
+    }
 }
 
 /**
@@ -64,6 +119,9 @@ function identityLookupColumns(identityNumber, authType, env = process.env) {
 module.exports = {
     AUTH_TYPE_HEALTH,
     AUTH_TYPE_PROVIDER,
+    MIN_LOOKUP_HMAC_SECRET_BYTES,
     hmacLookupEnabled,
+    resolveAuthLookupHmacSecret,
+    assertAuthLookupHmacReady,
     identityLookupColumns,
 };

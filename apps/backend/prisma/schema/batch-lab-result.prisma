@@ -35,6 +35,12 @@ model BatchLabResult {
   reportNumber String?
   reportedAt   DateTime?
 
+  /// ISO/IEC 17025 accreditation number of the issuing laboratory.
+  iso17025AccreditationNo String?
+  /// COA validity end. Server helper refuses a COA whose reportedAt is more
+  /// than one year before issuance / "now", and requires a SHA-256 fileHash.
+  coaExpiresAt DateTime?
+
   /// รหัสตรวจสอบรายงานของห้องแล็บ ถ้ามี — ทางเดียวที่ผู้ซื้อจะยืนยันว่าไฟล์เป็นของจริง
   verificationCode String?
 
@@ -56,5 +62,7 @@ model BatchLabResult {
   @@index([harvestBatchId])
   @@index([organizationId])
   @@index([verificationStatus])
+  @@index([harvestBatchId, reportedAt], map: "batch_lab_results_harvestBatchId_reportedAt_idx")
+  @@index([coaExpiresAt], map: "batch_lab_results_coaExpiresAt_idx")
   @@map("batch_lab_results")
 }

@@ -51,6 +51,7 @@ const { auditLogger, AuditCategory, ResourceType } = require('../middleware/audi
 const { PAYMENT } = require('../config/business-rules');
 const { GATE_MILESTONE, listUnpaidMilestones } = require('../services/billing/unpaid-milestones');
 const { closureGraceDaysAt, graceElapsed } = require('../services/billing/closure-grace');
+const { listDeliveredReminders } = require('../services/billing/payment-reminder-ledger');
 
 const logger = createLogger('payment-closure');
 
@@ -73,15 +74,12 @@ const SKIP_THIS_RUN = new Set([ORDER_CHANGED, 'CONCURRENCY_CONFLICT']);
  * Only rows with sentAt count; the grace counts from the latest sentAt of the third reminder.
  */
 async function remindedAndGraceElapsed(applicationId, milestone, graceDays, now) {
-    const logs = await withoutTenantScope(() => prisma.paymentReminderLog.findMany({
-        where: { applicationId, milestone, sentAt: { not: null } },
-        select: { reminderType: true, sentAt: true },
-    }));
-    const types = new Set(logs.map((l) => l.reminderType));
+    const logs = await withoutTenantScope(() => listDeliveredReminders(prisma, applicationId, milestone));
+    const types = new Set(logs.map((l) => l.metadata?.reminderType).filter(Boolean));
     if (!REQUIRED_REMINDER_TYPES.every((t) => types.has(t))) { return false; }
     const thirdSentAt = logs
-        .filter((l) => l.reminderType === FINAL_REMINDER_TYPE && l.sentAt)
-        .map((l) => l.sentAt)
+        .filter((l) => l.metadata?.reminderType === FINAL_REMINDER_TYPE)
+        .map((l) => l.recordedAt || l.createdAt)
         .reduce((latest, at) => (!latest || at > latest ? at : latest), null);
     return Boolean(thirdSentAt) && graceElapsed(thirdSentAt, graceDays, now);
 }
