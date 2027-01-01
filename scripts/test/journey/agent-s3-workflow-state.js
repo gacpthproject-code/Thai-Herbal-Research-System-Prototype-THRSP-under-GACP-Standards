@@ -3,7 +3,7 @@
  * Agent S3 — Workflow State Machine
  * Tests: application lifecycle states, config consistency
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent S3 — Workflow State Machine', '⚙️');
@@ -11,15 +11,9 @@ async function main() {
 
     try {
         // Step 1: login
-        const healthId = generateThaiId('110000000000');
-        const token = await (async () => {
-            const login = await api('POST', '/auth/health/login', {
-                body: { identifier: healthId, password: 'Test@12345' },
-            });
-            return login.data?.data?.tokens?.accessToken || login.data?.data?.token;
-        })();
-        if (token) j.pass('Login for workflow test', 'Token acquired');
-        else { j.fail('Login', 'No token'); j.printReport(); return process.exit(1); }
+        const healthId = TEST_ACCOUNTS.health;
+        const token = settleLogin(j, 'Login for workflow test', await ensureHealthSession(healthId));
+        if (!token) { j.printReport(); return process.exit(j.failCount > 0 ? 1 : 0); }
 
         await waitMs(300);
 

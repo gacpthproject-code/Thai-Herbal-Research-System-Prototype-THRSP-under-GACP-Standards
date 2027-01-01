@@ -3,20 +3,19 @@
  * Agent J2 — Farm Management Journey
  * Tests: login → master data → farms → plants → cultivation config
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J2 — Farm Management', '🌾');
     console.log(`\n ${j.name}\n`);
 
-    const healthId = generateThaiId('110000000000');
+    const healthId = TEST_ACCOUNTS.health;
     let token;
 
     try {
         // Step 1: Login
-        token = await loginHealth(healthId);
-        if (token) j.pass('Login as health user', 'Token acquired');
-        else { j.fail('Login as health user', 'No token'); j.printReport(); return process.exit(1); }
+        token = settleLogin(j, 'Login as health user', await ensureHealthSession(healthId));
+        if (!token) { j.printReport(); return process.exit(j.failCount > 0 ? 1 : 0); }
 
         await waitMs(300);
 

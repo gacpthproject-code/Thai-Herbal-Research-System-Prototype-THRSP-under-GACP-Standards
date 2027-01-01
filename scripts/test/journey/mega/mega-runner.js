@@ -22,9 +22,11 @@ async function runAgent(agentDef) {
         for (const step of agentDef.steps) {
             if (step.login) {
                 const id = generateThaiId(step.login === 'health' ? '110000000000' : '390000000000');
-                const t = step.login === 'health' ? await loginHealth(id) : await loginProvider(id);
+                const login = step.login === 'health' ? await loginHealth(id) : await loginProvider(id);
+                const t = login?.ok ? login.token : null;
                 if (t) { tokens[step.login] = t; j.pass(step.name, 'Token acquired'); }
-                else j.fail(step.name, 'No token');
+                else if (login?.reason === 'not_found') j.skip(step.name, 'SKIPPED: dedicated test account not found');
+                else j.fail(step.name, `${login?.reason || 'login_failed'} status ${login?.status ?? 'n/a'}`);
                 await waitMs(300);
                 continue;
             }

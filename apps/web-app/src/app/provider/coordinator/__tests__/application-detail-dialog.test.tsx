@@ -16,7 +16,16 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const mockGet = jest.fn();
 jest.mock('@/lib/api/api-client', () => ({ api: { get: (...a: unknown[]) => mockGet(...a) } }));
 
+import { resolveMapViewerUrl } from '@/lib/config/map-tiles';
 import ApplicationDetailDialog from '../application-detail-dialog';
+
+// Same host families as scripts/ci/check-third-party-services.js, assembled so
+// this file does not itself contain a forbidden host literal.
+const MAP_HOST_PATTERNS = [
+    new RegExp(`${['openstreetmap', 'org'].join('\\.')}|tile\\.osm\\b`, 'i'),
+    new RegExp(`\\b${['maps', 'google', 'com'].join('\\.')}|${['google', 'com'].join('\\.')}\\/maps|${['maps', ['google', 'apis'].join(''), 'com'].join('\\.')}`, 'i'),
+    new RegExp(`\\b${['api', 'mapbox', 'com'].join('\\.')}|${['tiles', 'mapbox', 'com'].join('\\.')}|\\b${['maptiler', 'com'].join('\\.')}`, 'i'),
+];
 
 describe('the dispatcher application detail', () => {
     it('shows holder, site, coordinates, payment and officers from the dispatcher door', async () => {
@@ -46,6 +55,20 @@ describe('the dispatcher application detail', () => {
         expect(text).toContain('งวดที่ 1 ชำระแล้ว · งวดที่ 2 ชำระแล้ว');
         expect(text).toContain('ผู้ตรวจเอกสาร หนึ่ง');
         expect(container.innerHTML).not.toContain('/provider/applications/');
-        expect(container.innerHTML).not.toContain('google.com/maps');
+        const mapAnchor = Array.from(container.querySelectorAll('a')).find((node) => (node.textContent || '').includes('เปิดแผนที่'));
+        const expectedMapUrl = resolveMapViewerUrl(18.7883, 98.9853);
+        if (expectedMapUrl) {
+            expect(mapAnchor?.getAttribute('href')).toBe(expectedMapUrl);
+        } else {
+            expect(mapAnchor).toBeUndefined();
+        }
+        const linkedUrls = Array.from(container.querySelectorAll('a, iframe, embed, img, link, object')).flatMap((node) => (
+            ['href', 'src', 'data'].map((attr) => node.getAttribute(attr) || '')
+        ));
+        for (const url of linkedUrls) {
+            for (const pattern of MAP_HOST_PATTERNS) {
+                expect(pattern.test(url)).toBe(false);
+            }
+        }
     });
 });

@@ -105,8 +105,8 @@ async function main() {
 
         // Step 12: Metrics endpoint
         const metrics = await api('GET', '/metrics');
-        if (metrics.ok) j.pass('Metrics endpoint', `status: ${metrics.status}`);
-        else j.fail('Metrics endpoint', `status: ${metrics.status}`);
+        if (metrics.status === 401) j.pass('Metrics endpoint', 'unauthenticated request is 401');
+        else j.fail('Metrics endpoint', `expected 401, got: ${metrics.status}`);
 
     } catch (err) {
         j.fail('Unexpected error', err.message);

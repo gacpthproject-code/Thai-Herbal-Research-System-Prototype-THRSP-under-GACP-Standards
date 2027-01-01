@@ -3,7 +3,7 @@
  * Agent J8 — Rejection & Revision Loop
  * Tests: application status → config → validation → scoring → step requirements
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J8 — Rejection & Revision', '🔄');
@@ -11,10 +11,9 @@ async function main() {
 
     try {
         // Step 1: Login as health user
-        const healthId = generateThaiId('110000000000');
-        const healthToken = await loginHealth(healthId);
-        if (healthToken) j.pass('Login as health user', 'Token acquired');
-        else { j.fail('Login', 'No token'); j.printReport(); return process.exit(1); }
+        const healthId = TEST_ACCOUNTS.health;
+        const healthToken = settleLogin(j, 'Login as health user', await ensureHealthSession(healthId));
+        if (!healthToken) { j.printReport(); return process.exit(j.failCount > 0 ? 1 : 0); }
 
         await waitMs(300);
 

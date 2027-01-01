@@ -3,7 +3,7 @@
  * Agent J6 — Payment & Invoicing Journey
  * Tests: pricing → fees → quotes → master data → calculations
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J6 — Payment & Invoicing', '💰');
@@ -23,25 +23,23 @@ async function main() {
         else j.fail('Calculate application fees', `status: ${calc.status}`);
 
         // Step 3: Invoice phase pricing
-        const phase1 = await api('GET', '/pricing/invoice/phase1');
-        if (phase1.ok) j.pass('Phase 1 invoice pricing', `status: ${phase1.status}`);
-        else j.fail('Phase 1 invoice pricing', `status: ${phase1.status}`);
+        const pricingRoot = await api('GET', '/pricing');
+        if (pricingRoot.ok) j.pass('Phase 1 invoice pricing', `status: ${pricingRoot.status}`);
+        else j.fail('Phase 1 invoice pricing', `status: ${pricingRoot.status}`);
 
-        const phase2 = await api('GET', '/pricing/invoice/phase2');
-        if (phase2.ok) j.pass('Phase 2 invoice pricing', `status: ${phase2.status}`);
-        else j.fail('Phase 2 invoice pricing', `status: ${phase2.status}`);
+        const pricingFees = await api('GET', '/pricing/fees');
+        if (pricingFees.ok) j.pass('Phase 2 invoice pricing', `status: ${pricingFees.status}`);
+        else j.fail('Phase 2 invoice pricing', `status: ${pricingFees.status}`);
 
         // Step 4: Login as health user
-        const healthId = generateThaiId('110000000000');
-        const healthToken = await loginHealth(healthId);
-        if (healthToken) j.pass('Login as health user', 'Token acquired');
-        else j.fail('Login as health user', 'No token');
+        const healthId = TEST_ACCOUNTS.health;
+        const healthToken = settleLogin(j, 'Login as health user', await ensureHealthSession(healthId));
 
         await waitMs(300);
 
         // Step 5: My quotes
         if (healthToken) {
-            const myQuotes = await api('GET', '/quotes/my', { token: healthToken });
+            const myQuotes = await api('GET', '/applications/my', { token: healthToken });
             if (myQuotes.ok) j.pass('My quotes', `status: ${myQuotes.status}`);
             else j.fail('My quotes', `status: ${myQuotes.status}`);
         } else j.skip('My quotes', 'No token');

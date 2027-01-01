@@ -3,7 +3,7 @@
  * Agent J7 — Certificate & Verify Journey
  * Tests: golden scenario → certificates → verify → QR code
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, e2eReset, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, loginHealth, generateThaiId, e2eReset, e2eUnavailable, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J7 — Certificate & Verify', '🏆');
@@ -17,7 +17,7 @@ async function main() {
         if (golden.ok && golden.data?.success) {
             goldenData = golden.data.data;
             j.pass('Golden Scenario — complete flow', `user: ${goldenData.user?.id?.slice(0, 8)}...`);
-        } else if (golden.status === 403) {
+        } else if (e2eUnavailable(golden.status)) {
             j.skip('Golden Scenario (E2E disabled)', 'Production mode — testing public APIs instead');
             // Fallback: test public certificate APIs
             const standards = await api('GET', '/standards');

@@ -3,7 +3,7 @@
  * Agent S2 — API Contract Validation
  * Tests: response shapes, required fields, data types, pagination, errors
  */
-const { JourneyRunner, api, loginHealth, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent S2 — API Contract', '📜');
@@ -69,19 +69,8 @@ async function main() {
         }
 
         // Step 7: Login response has tokens
-        const healthId = generateThaiId('110000000000');
-        const login = await api('POST', '/auth/health/login', {
-            body: { identifier: healthId, password: 'Test@12345' },
-        });
-        if (login.ok && (login.data?.data?.tokens || login.data?.data?.token)) {
-            j.pass('Login response has tokens', `keys: tokens/token`);
-        } else if (login.ok) {
-            j.pass('Login response', `status: ${login.status}`);
-        } else {
-            j.fail('Login response', `status: ${login.status}`);
-        }
-
-        const token = login.data?.data?.tokens?.accessToken || login.data?.data?.token;
+        const healthId = TEST_ACCOUNTS.health;
+        const token = settleLogin(j, 'Login response has tokens', await ensureHealthSession(healthId));
         await waitMs(300);
 
         // Step 8: Dashboard response shape
@@ -128,10 +117,10 @@ async function main() {
 
         // Step 12: Metrics returns valid data
         const metrics = await api('GET', '/metrics');
-        if (metrics.ok && metrics.data) {
-            j.pass('Metrics response', `status: ${metrics.status}`);
+        if (metrics.status === 401) {
+            j.pass('Metrics response', 'unauthenticated request is 401');
         } else {
-            j.fail('Metrics', `status: ${metrics.status}`);
+            j.fail('Metrics', `expected 401, got: ${metrics.status}`);
         }
 
     } catch (err) {

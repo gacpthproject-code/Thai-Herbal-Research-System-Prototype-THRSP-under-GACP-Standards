@@ -72,8 +72,8 @@ async function main() {
 
         // Step 10: Audit trail accessible
         const auditLog = await api('GET', '/audit');
-        if (auditLog.ok) j.pass('Audit trail accessible', `status: ${auditLog.status}`);
-        else j.fail('Audit trail', `status: ${auditLog.status}`);
+        if (auditLog.status === 401) j.pass('Audit trail accessible', 'unauthenticated request is 401');
+        else j.fail('Audit trail', `expected 401, got: ${auditLog.status}`);
 
         // Step 11: Document slots config
         const docSlots = await api('GET', '/config/document-slots');

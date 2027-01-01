@@ -39,7 +39,7 @@ const agents = [
     { key: 'S4',  name: 'Cross-Layer Integration',  script: 'agent-s4-cross-layer.js',        icon: '🔗', cat: 'Specialty' },
 ];
 
-const targetUrl = process.argv[2] || 'https://gacpth.com';
+const targetUrl = process.argv[2] || 'https://demo.gacpth.com';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -70,7 +70,7 @@ for (const [i, agent] of agents.entries()) {
         const output = execSync(`node "${scriptPath}" "${targetUrl}"`, {
             encoding: 'utf-8',
             timeout: 90000,
-            env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' },
+            env: { ...process.env },
         });
         process.stdout.write(output);
 
