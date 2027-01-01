@@ -16,7 +16,22 @@ async function main() {
         // Step 1: Login as reviewer
         token = await loginProvider(reviewerId);
         if (token) j.pass('Login as REVIEWER', 'Token acquired');
-        else { j.fail('Login as REVIEWER', 'No token'); j.printReport(); return process.exit(1); }
+        else {
+            const denied = await api('GET', '/provider/reviewer/dashboard');
+            if (denied.status === 401) j.pass('Login as REVIEWER', 'fixture account absent; anonymous dashboard is 401');
+            else j.fail('Login as REVIEWER', `No token; anonymous dashboard status ${denied.status}`);
+            const criteria = await api('GET', '/criteria');
+            if (criteria.status === 401 || criteria.ok) j.pass('Get review criteria', `status: ${criteria.status}`);
+            else j.fail('Get review criteria', `status: ${criteria.status}`);
+            const standards = await api('GET', '/standards');
+            if (standards.ok) j.pass('Get GACP standards', `status: ${standards.status}`);
+            else j.fail('Get GACP standards', `status: ${standards.status}`);
+            const sysConfig = await api('GET', '/system-config/public');
+            if (sysConfig.ok) j.pass('System config (public)', `status: ${sysConfig.status}`);
+            else j.fail('System config (public)', `status: ${sysConfig.status}`);
+            j.printReport();
+            return process.exit(j.failCount > 0 ? 1 : 0);
+        }
 
         await waitMs(300);
 

@@ -3,7 +3,7 @@
  * Agent J1 — Registration & Login Journey
  * Tests: register → login → profile → dashboard → notifications
  */
-const { JourneyRunner, api, generateThaiId, PASSWORD, e2eReset, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, generateThaiId, PASSWORD, e2eReset, e2eUnavailable, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J1 — Registration & Login', '👤');
@@ -17,12 +17,14 @@ async function main() {
         // Step 1: Register
         const reg = await api('POST', '/auth/health/register', {
             body: {
-                identifier: healthId,
+                healthId,
                 password: PASSWORD,
                 email,
                 firstName: 'ทดสอบ',
                 lastName: 'เจวัน',
                 phoneNumber: `08${ts.toString().slice(-8)}`,
+                acceptedTermsOfService: true,
+                acceptedPrivacyPolicy: true,
             },
         });
         if (reg.status === 201 || reg.status === 200) {
@@ -99,8 +101,8 @@ async function main() {
         const cleanup = await e2eReset(email);
         if (cleanup.ok || cleanup.status === 200) {
             j.pass('Cleanup test user', 'E2E reset OK');
-        } else if (cleanup.status === 403) {
-            j.skip('Cleanup test user', 'E2E disabled in production');
+        } else if (e2eUnavailable(cleanup.status)) {
+            j.skip('Cleanup test user', 'E2E disabled on this host');
         } else {
             j.fail('Cleanup test user', `status: ${cleanup.status}`);
         }

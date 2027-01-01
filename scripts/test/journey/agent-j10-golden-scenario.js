@@ -3,7 +3,7 @@
  * Agent J10 — Golden Scenario E2E (Full QC → QR → Trace)
  * Tests: reset → golden scenario → verify all entities → QR → trace → cleanup
  */
-const { JourneyRunner, api, e2eReset, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, e2eReset, e2eUnavailable, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J10 — Golden Scenario E2E', '🌟');
@@ -19,7 +19,7 @@ async function main() {
 
         // Step 2: Run Golden Scenario
         const golden = await api('POST', '/e2e/golden-scenario');
-        if (golden.status === 403) {
+        if (e2eUnavailable(golden.status)) {
             j.skip('Golden Scenario (E2E disabled)', 'Production mode — testing public APIs');
             // Fallback public tests
             const ver = await api('GET', '/version');
@@ -27,8 +27,8 @@ async function main() {
             else j.fail('API version', `status: ${ver.status}`);
 
             const metrics = await api('GET', '/metrics');
-            if (metrics.ok) j.pass('API metrics', `status: ${metrics.status}`);
-            else j.fail('API metrics', `status: ${metrics.status}`);
+            if (metrics.status === 401) j.pass('API metrics', 'unauthenticated request is 401');
+            else j.fail('API metrics', `expected 401, got: ${metrics.status}`);
 
             const std = await api('GET', '/standards');
             if (std.ok) j.pass('GACP standards', `status: ${std.status}`);

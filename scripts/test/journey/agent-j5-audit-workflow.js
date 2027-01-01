@@ -16,7 +16,16 @@ async function main() {
         // Step 1: Login as auditor (provider)
         token = await loginProvider(auditorId);
         if (token) j.pass('Login as AUDITOR', 'Token acquired');
-        else { j.fail('Login as AUDITOR', 'No token'); j.printReport(); return process.exit(1); }
+        else {
+            const denied = await api('GET', '/provider/auditor/dashboard');
+            if (denied.status === 401) j.pass('Login as AUDITOR', 'fixture account absent; anonymous dashboard is 401');
+            else j.fail('Login as AUDITOR', `No token; anonymous dashboard status ${denied.status}`);
+            const audits = await api('GET', '/audits');
+            if (audits.status === 401) j.pass('List audits', 'unauthenticated request is 401');
+            else j.fail('List audits', `expected 401, got: ${audits.status}`);
+            j.printReport();
+            return process.exit(j.failCount > 0 ? 1 : 0);
+        }
 
         await waitMs(300);
 

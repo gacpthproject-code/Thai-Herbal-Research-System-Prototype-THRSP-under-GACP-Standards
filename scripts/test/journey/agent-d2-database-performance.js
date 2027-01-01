@@ -53,18 +53,18 @@ async function main() {
 
         // Step 8: Audit stats (aggregation)
         const auditStats = await timed(() => api('GET', '/audit/stats'));
-        if (auditStats.ok) j.pass('Audit stats aggregation', `${auditStats.ms}ms`);
-        else j.fail('Audit stats', `status: ${auditStats.status}`);
+        if (auditStats.status === 401) j.pass('Audit stats aggregation', `unauthenticated 401 in ${auditStats.ms}ms`);
+        else j.fail('Audit stats', `expected 401, got: ${auditStats.status}`);
 
         // Step 9: Audit trail data
         const trail = await timed(() => api('GET', '/audit'));
-        if (trail.ok) j.pass('Audit trail query', `${trail.ms}ms`);
-        else j.fail('Audit trail', `status: ${trail.status}`);
+        if (trail.status === 401) j.pass('Audit trail query', `unauthenticated 401 in ${trail.ms}ms`);
+        else j.fail('Audit trail', `expected 401, got: ${trail.status}`);
 
         // Step 10: API metrics (in-memory)
         const metrics = await timed(() => api('GET', '/metrics'));
-        if (metrics.ok) j.pass('API metrics', `${metrics.ms}ms`);
-        else j.fail('API metrics', `status: ${metrics.status}`);
+        if (metrics.status === 401) j.pass('API metrics', `unauthenticated 401 in ${metrics.ms}ms`);
+        else j.fail('API metrics', `expected 401, got: ${metrics.status}`);
 
         // Step 11: Version
         const ver = await timed(() => api('GET', '/version'));

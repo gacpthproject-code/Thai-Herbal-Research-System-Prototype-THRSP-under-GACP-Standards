@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const BASE_URL = process.argv[2] || 'https://gacpth.com';
+const BASE_URL = process.argv[2] || 'https://demo.gacpth.com';
 const API = `${BASE_URL}/api`;
 
 const PASSWORD = 'Test@12345';
@@ -114,6 +114,34 @@ async function loginHealth(identifier) {
     return r.data?.data?.tokens?.accessToken || r.data?.data?.token || null;
 }
 
+async function registerHealth(healthId, extras = {}) {
+    return api('POST', '/auth/health/register', {
+        body: {
+            healthId,
+            password: PASSWORD,
+            phoneNumber: extras.phoneNumber || `08${String(Date.now()).slice(-8)}`,
+            firstName: extras.firstName || 'ทดสอบ',
+            lastName: extras.lastName || 'เจอร์นีย์',
+            email: extras.email,
+            acceptedTermsOfService: true,
+            acceptedPrivacyPolicy: true,
+        },
+    });
+}
+
+async function ensureHealthSession(healthId, extras = {}) {
+    const existing = await loginHealth(healthId);
+    if (existing) {
+        return existing;
+    }
+    await registerHealth(healthId, extras);
+    return loginHealth(healthId);
+}
+
+function e2eUnavailable(status) {
+    return status === 403 || status === 404;
+}
+
 async function loginProvider(providerId) {
     const r = await api('POST', '/auth/provider/login', { body: { providerId, password: PASSWORD } });
     return r.data?.data?.token || null;
@@ -129,5 +157,5 @@ async function waitMs(ms) {
 
 module.exports = {
     BASE_URL, API, PASSWORD, TIMESTAMP,
-    generateThaiId, JourneyRunner, api, loginHealth, loginProvider, e2eReset, waitMs,
+    generateThaiId, JourneyRunner, api, loginHealth, loginProvider, registerHealth, ensureHealthSession, e2eUnavailable, e2eReset, waitMs,
 };

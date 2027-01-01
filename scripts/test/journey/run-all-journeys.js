@@ -39,7 +39,7 @@ const agents = [
     { key: 'S4',  name: 'Cross-Layer Integration',  script: 'agent-s4-cross-layer.js',        icon: '🔗', cat: 'Specialty' },
 ];
 
-const targetUrl = process.argv[2] || 'https://gacpth.com';
+const targetUrl = process.argv[2] || 'https://demo.gacpth.com';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
