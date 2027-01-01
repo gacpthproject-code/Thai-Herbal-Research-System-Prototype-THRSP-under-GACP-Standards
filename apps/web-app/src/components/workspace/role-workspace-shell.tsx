@@ -17,7 +17,13 @@ function kpiDisplay(value: number | null): string {
   return value === null ? '—' : value.toLocaleString('th-TH');
 }
 
-export function RoleWorkspaceShell({ model }: { model: RoleWorkspaceModel }) {
+export function RoleWorkspaceShell({
+  model,
+  suppressApplicationNumbers = false,
+}: {
+  model: RoleWorkspaceModel;
+  suppressApplicationNumbers?: boolean;
+}) {
   const title = model.config?.title || 'พื้นที่ทำงานเจ้าหน้าที่';
   const subtitle = model.config?.subtitle || 'บทบาทนี้ไม่มีวิดเจ็ตผู้ดูแลระบบ';
   const nav = model.config?.nav ?? [];
@@ -100,7 +106,10 @@ export function RoleWorkspaceShell({ model }: { model: RoleWorkspaceModel }) {
               {model.queue.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">ไม่มีรายการในคิว</p>
               ) : (
-                <QueueSummaryTable rows={model.queue} />
+                <QueueSummaryTable
+                  rows={model.queue}
+                  suppressApplicationNumbers={suppressApplicationNumbers}
+                />
               )}
             </CardContent>
           </Card>
@@ -178,10 +187,12 @@ export function RoleWorkspaceShell({ model }: { model: RoleWorkspaceModel }) {
                         <span className="absolute left-1.5 top-2 h-2 w-2 rounded-full bg-muted-foreground/40 ring-2 ring-card" />
                         {item.href ? (
                           <Link href={item.href} className="text-sm font-medium text-foreground hover:underline">
-                            {item.title}
+                            {suppressApplicationNumbers ? item.detail : item.title}
                           </Link>
                         ) : (
-                          <p className="text-sm font-medium text-foreground">{item.title}</p>
+                          <p className="text-sm font-medium text-foreground">
+                            {suppressApplicationNumbers ? item.detail : item.title}
+                          </p>
                         )}
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {item.detail} · {formatWorkspaceWhen(item.occurredAt)}

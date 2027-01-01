@@ -95,6 +95,27 @@ describe('/admin/dashboard RSC page', () => {
     expect(redirectMock).toHaveBeenCalledWith('/provider/reviewer');
   });
 
+  it.each([
+    ['field_inspector', '/provider/audits'],
+    ['certificate_approver', '/provider/certification-decisions'],
+    ['system_admin_platform', '/admin/organizations'],
+  ] as const)('redirects %s away from the admin dashboard', async (role, landing) => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { canonicalRole: role, role } }),
+    });
+    await expect(AdminDashboardPage()).rejects.toThrow(`REDIRECT:${landing}`);
+    expect(redirectMock).toHaveBeenCalledWith(landing);
+  });
+
+  it('redirects to login when the provider cookie is missing', async () => {
+    cookieGet.mockReturnValue(undefined);
+    await expect(AdminDashboardPage()).rejects.toThrow('REDIRECT:/auth/provider/login');
+    expect(redirectMock).toHaveBeenCalledWith('/auth/provider/login');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('redirects to login when /me fails', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: false,
@@ -102,5 +123,26 @@ describe('/admin/dashboard RSC page', () => {
       json: async () => ({ success: false }),
     });
     await expect(AdminDashboardPage()).rejects.toThrow('REDIRECT:/auth/provider/login');
+  });
+
+  it('shows the original connection error when the backend is unreachable', async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+      if (String(url).includes('/auth/provider/me')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { canonicalRole: 'system_admin_dtam', role: 'system_admin_dtam' } }),
+        };
+      }
+      throw new Error('network error');
+    });
+
+    const ui = await AdminDashboardPage();
+    act(() => {
+      root!.render(ui);
+    });
+
+    expect(container!.textContent).toContain('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+    expect(container!.textContent).not.toContain('network error');
   });
 });

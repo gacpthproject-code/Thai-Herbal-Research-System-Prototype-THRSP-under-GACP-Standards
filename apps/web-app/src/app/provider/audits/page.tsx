@@ -15,7 +15,9 @@ export default async function Page() {
   const showWorkspace = role === 'auditor' || role === 'head_auditor';
   return (
     <main className="h-full min-h-screen w-full">
-      {showWorkspace && loaded.kind === 'ready' ? <RoleWorkspaceShell model={loaded.model} /> : null}
+      {showWorkspace && loaded.kind === 'ready' ? (
+        <RoleWorkspaceShell model={loaded.model} suppressApplicationNumbers />
+      ) : null}
       <ClientView />
     </main>
   );

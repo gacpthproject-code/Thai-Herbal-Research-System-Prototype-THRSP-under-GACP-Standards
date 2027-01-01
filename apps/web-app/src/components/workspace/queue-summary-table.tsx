@@ -20,10 +20,22 @@ const SLA_TONE: Record<QueueSlaState, 'neutral' | 'info' | 'warning' | 'danger'>
   unknown: 'neutral',
 };
 
-export function QueueSummaryTable({ rows }: { rows: QueueSummaryRow[] }) {
+export function QueueSummaryTable({
+  rows,
+  suppressApplicationNumbers = false,
+}: {
+  rows: QueueSummaryRow[];
+  suppressApplicationNumbers?: boolean;
+}) {
   return (
     <QueueColumnToggles>
-      {(visible) => <QueueTable rows={rows} visible={visible} />}
+      {(visible) => (
+        <QueueTable
+          rows={rows}
+          visible={visible}
+          suppressApplicationNumbers={suppressApplicationNumbers}
+        />
+      )}
     </QueueColumnToggles>
   );
 }
@@ -31,9 +43,11 @@ export function QueueSummaryTable({ rows }: { rows: QueueSummaryRow[] }) {
 function QueueTable({
   rows,
   visible,
+  suppressApplicationNumbers,
 }: {
   rows: QueueSummaryRow[];
   visible: ReadonlySet<QueueColumnKey>;
+  suppressApplicationNumbers: boolean;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -53,7 +67,7 @@ function QueueTable({
               {visible.has('application') && (
                 <td className="px-2 py-2">
                   <Link href={row.href} className="font-medium text-foreground hover:underline">
-                    {row.applicationNumber}
+                    {suppressApplicationNumbers ? 'เปิดคำขอ' : row.applicationNumber}
                   </Link>
                 </td>
               )}
