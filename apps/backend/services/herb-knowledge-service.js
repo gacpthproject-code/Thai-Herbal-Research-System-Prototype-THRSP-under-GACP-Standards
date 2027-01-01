@@ -29,6 +29,7 @@ const KPI_TARGET_PER_HERB = 300;
 const VERIFIED_STATUSES = Object.freeze(['CITED', 'SSRU_VERIFIED']);
 const VERIFIED = Object.freeze({ verificationStatus: { in: [...VERIFIED_STATUSES] } });
 const DRAFT = Object.freeze({ verificationStatus: 'AI_DRAFT' });
+const SSRU_VERIFIED = 'SSRU_VERIFIED';
 
 // A cited entry names a document someone can open: "<document> · <url> · เข้าถึง <date>".
 const CITED = Object.freeze({ source: { contains: '://' } });
@@ -62,6 +63,61 @@ const entryPatchSchema = entrySchema.omit({ category: true }).partial().extend({
 
 function normalizeCode(code) {
     return String(code || '').trim().toUpperCase();
+}
+
+/**
+ * Parse a caller-supplied verification timestamp. Accepts a Date, a finite
+ * epoch number, or a date/time string that Date can parse. Invalid values
+ * return null so the SSRU_VERIFIED guard can fail closed.
+ */
+function parseVerifiedAt(value) {
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value;
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    if (typeof value === 'string' && value.trim()) {
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    return null;
+}
+
+function nonEmptyVerifiedBy(value) {
+    return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
+/**
+ * Callers MUST NOT stamp SSRU_VERIFIED unless both verifiedBy (non-empty
+ * string) and verifiedAt (valid date/timestamp) are present. Missing proof
+ * is a 400. The service never silently accepts an unverified SSRU_VERIFIED write.
+ */
+function assertSsruVerifiedClaim(payload) {
+    if (payload?.verificationStatus !== SSRU_VERIFIED) {
+        return null;
+    }
+    const verifiedBy = nonEmptyVerifiedBy(payload.verifiedBy);
+    const verifiedAt = parseVerifiedAt(payload.verifiedAt);
+    if (!verifiedBy || !verifiedAt) {
+        throw httpError(
+            400,
+            'HERB_SSRU_VERIFIED_INCOMPLETE',
+            'verificationStatus SSRU_VERIFIED requires a non-empty verifiedBy and a valid verifiedAt',
+        );
+    }
+    return { verificationStatus: SSRU_VERIFIED, verifiedBy, verifiedAt };
+}
+
+function resolveCreateVerification(payload, source) {
+    const ssru = assertSsruVerifiedClaim(payload);
+    if (ssru) {
+        return ssru;
+    }
+    const verificationStatus = payload?.verificationStatus
+        || (source && String(source).includes('://') ? 'CITED' : 'AI_DRAFT');
+    return { verificationStatus, verifiedBy: null, verifiedAt: null };
 }
 
 async function _getSpeciesOr404(code) {
@@ -176,11 +232,14 @@ async function createEntry(code, payload, { actor } = {}) {
     if (!check.ok) {
         throw httpError(400, 'HERB_ENTRY_INVALID', `Invalid herb entry: ${check.error}`);
     }
+    const verification = resolveCreateVerification(payload, check.value.source);
     const entry = await prisma.herbKnowledgeEntry.create({
         data: {
             herbCode: species.code,
             speciesId: species.id,
-            verificationStatus: payload?.verificationStatus || (check.value.source && String(check.value.source).includes('://') ? 'CITED' : 'AI_DRAFT'),
+            verificationStatus: verification.verificationStatus,
+            verifiedBy: verification.verifiedBy,
+            verifiedAt: verification.verifiedAt,
             ...check.value,
         },
     });
@@ -211,6 +270,17 @@ async function updateEntry(id, payload) {
     if (d.valueNumber !== undefined) { patch.valueNumber = d.valueNumber; }
     if (d.sortOrder !== undefined) { patch.sortOrder = d.sortOrder; }
     if (d.isActive !== undefined) { patch.isActive = d.isActive; }
+
+    if (payload.verificationStatus !== undefined) {
+        const ssru = assertSsruVerifiedClaim(payload);
+        if (ssru) {
+            patch.verificationStatus = ssru.verificationStatus;
+            patch.verifiedBy = ssru.verifiedBy;
+            patch.verifiedAt = ssru.verifiedAt;
+        } else {
+            patch.verificationStatus = payload.verificationStatus;
+        }
+    }
 
     try {
         return await prisma.herbKnowledgeEntry.update({ where: { id }, data: patch });
@@ -252,15 +322,26 @@ async function bulkImportEntries(code, rows, { actor } = {}) {
     const errors = [];
     list.forEach((row, index) => {
         const check = _validateEntry(row);
-        if (check.ok) {
+        if (!check.ok) {
+            errors.push({ row: index + 1, error: check.error });
+            return;
+        }
+        try {
+            const verification = resolveCreateVerification(row, check.value.source);
             valid.push({
                 herbCode: species.code,
                 speciesId: species.id,
-                verificationStatus: row?.verificationStatus || (check.value.source && String(check.value.source).includes('://') ? 'CITED' : 'AI_DRAFT'),
+                verificationStatus: verification.verificationStatus,
+                verifiedBy: verification.verifiedBy,
+                verifiedAt: verification.verifiedAt,
                 ...check.value,
             });
-        } else {
-            errors.push({ row: index + 1, error: check.error });
+        } catch (error) {
+            if (error.statusCode === 400) {
+                errors.push({ row: index + 1, error: error.message });
+                return;
+            }
+            throw error;
         }
     });
 
