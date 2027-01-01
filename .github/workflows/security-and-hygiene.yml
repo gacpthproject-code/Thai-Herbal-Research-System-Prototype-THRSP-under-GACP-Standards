@@ -43,24 +43,55 @@ jobs:
 
       - name: Run knip
         id: knip
-        continue-on-error: ${{ env.KNIP_BLOCKING != 'true' }}
         run: |
           set +e
-          pnpm exec knip --reporter compact > knip-report.txt 2>&1
+          pnpm exec knip --version > knip-version.txt 2>&1
+          version_status=$?
+          if [ "$version_status" -ne 0 ]; then
+            cat knip-version.txt
+            echo "knip failed to run: binary is not resolvable from the repo root"
+            exit 1
+          fi
+          pnpm exec knip --reporter markdown > knip-report.txt 2>&1
           status=$?
           set -e
           echo "----- knip summary -----"
           if [ -s knip-report.txt ]; then
             cat knip-report.txt
           else
-            echo "knip found no unused files, exports, or dependencies."
+            echo "knip produced no report output."
           fi
           echo "------------------------"
-          if [ "$KNIP_BLOCKING" = "true" ]; then
-            exit "$status"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "## Knip dead-code report"
+              echo
+              echo "Exit code: \`${status}\`"
+              echo
+              cat knip-report.txt
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "knip Phase 1: report-only (KNIP_BLOCKING=${KNIP_BLOCKING}); exit ${status} is not blocking."
-          exit 0
+          # pnpm reports a missing binary as exit 1, same as knip findings.
+          # Require a finished markdown report before treating 0/1 as a real run.
+          if [ "$status" -eq 0 ] || [ "$status" -eq 1 ]; then
+            if ! grep -q '^# Knip report' knip-report.txt; then
+              echo "knip failed to run: reporter did not produce a Knip report (exit ${status})"
+              exit 1
+            fi
+          fi
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          if [ "$status" -eq 1 ]; then
+            if [ "$KNIP_BLOCKING" = "true" ]; then
+              echo "knip found issues and KNIP_BLOCKING=true"
+              exit 1
+            fi
+            echo "knip report-only (KNIP_BLOCKING=${KNIP_BLOCKING}); findings exit 1 is not blocking."
+            exit 0
+          fi
+          echo "knip failed to run (exit ${status})"
+          exit "$status"
 
       - name: Upload knip report
         if: always()
