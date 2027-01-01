@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import xss from 'xss';
 import { Button } from '@/components/ui/primitives/button';
 import { RadioDot, RadioGroup, TickBox } from '@/components/ui/choice';
 import { useApplicationFlowStore } from '../hooks/use-application-flow-store';
@@ -137,6 +138,15 @@ function RenewalChangeSection({ draft, onChange }: {
 
 const baht = (n: number) => n.toLocaleString('th-TH', { maximumFractionDigits: 0 });
 
+/** Tags and attributes the กทล.1 renderer actually emits, including its paper CSS. */
+const KATORLOR1_WHITE_LIST = {
+    style: [],
+    div: ['class'],
+    span: ['class'],
+    h1: ['class', 'data-from'],
+    h2: ['class'],
+};
+
 export function Step6Review({
     requirements, katorlor1Html, ticked, onTick, onSubmit,
     missingConsents, consentsAgreed, onConsentTick, consentTicked,
@@ -230,8 +240,15 @@ export function Step6Review({
                             // paper, so it sits on paper in both themes: bg-background turned it grey on black
                             // in dark mode (staging walk ccc4f707d, F3).
                             className="max-h-[28rem] overflow-auto rounded-lg border border-border bg-white p-4 text-sm dark:bg-white"
-                            // The server owns this document; the browser only places it.
-                            dangerouslySetInnerHTML={{ __html: katorlor1Html }}
+                            // The server owns this document; the browser sanitizes it
+                            // before placing it so a script or handler cannot ride along.
+                            dangerouslySetInnerHTML={{
+                                __html: xss(katorlor1Html, {
+                                    whiteList: KATORLOR1_WHITE_LIST,
+                                    stripIgnoreTag: true,
+                                    stripIgnoreTagBody: ['script'],
+                                }),
+                            }}
                         />
                     )
                     : (

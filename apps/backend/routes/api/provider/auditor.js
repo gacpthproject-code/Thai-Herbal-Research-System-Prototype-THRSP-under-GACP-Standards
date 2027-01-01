@@ -35,6 +35,20 @@ const fs = require('fs');
 
 const router = express.Router();
 
+/**
+ * Resolve a CAR evidence record to a file that lives under uploads/car.
+ * The stored filename/path is reduced to a single basename so `..` and
+ * directory prefixes cannot walk out of that folder; resolveWithinUploads
+ * then rejects anything that still lands outside the uploads root.
+ */
+function resolveCarEvidenceFile(doc) {
+    const name = path.basename(String(doc?.filename || doc?.path || ''));
+    if (!name || name === '.' || name === '..') {
+        return null;
+    }
+    return resolveWithinUploads(path.join(BASE_UPLOAD_DIR, 'car', name));
+}
+
 router.get('/dashboard', ...providerRouteHandlers.auditorDashboard);
 router.post(
     '/applications/:id/inspection-starts',
@@ -61,14 +75,19 @@ router.get(
                 where: { id: String(req.params.id || ''), isDeleted: false, organizationId: orgId, auditorId: req.user.id },
                 select: { id: true, formData: true },
             });
-            const fileId = String(req.params.fileId || '');
+            const requestedFileId = String(req.params.fileId || '');
+            // CAR evidence ids are server-assigned basenames (CAR-<ts>-<n>.pdf).
+            // A value that is not already a basename is not a stored file id.
+            const fileId = path.basename(requestedFileId);
+            if (!fileId || fileId !== requestedFileId) { return notFound(); }
             const sent = Array.isArray(application?.formData?.carDocuments) ? application.formData.carDocuments : [];
             const doc = sent.find((entry) => carEvidenceFiles.fileIdOf(entry) === fileId);
             if (!application || !doc) { return notFound(); }
-            const stored = resolveWithinUploads(path.join(BASE_UPLOAD_DIR, 'car', path.basename(String(doc.filename || doc.path || ''))));
+            const stored = resolveCarEvidenceFile(doc);
             if (!stored || !fs.existsSync(stored)) { return notFound(); }
             await carEvidenceFiles.markCarEvidenceViewed({ prisma, applicationId: application.id, fileId, inspectorId: req.user.id });
             res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+            // nosemgrep: javascript.express.security.audit.express-res-sendfile.express-res-sendfile -- `stored` is resolveWithinUploads() of a basename under uploads/car; req.params.fileId is only a lookup key and must itself be a basename.
             return res.sendFile(stored);
         } catch (error) {
             logger.error('[provider] auditor/car-evidence failed', { message: error.message });

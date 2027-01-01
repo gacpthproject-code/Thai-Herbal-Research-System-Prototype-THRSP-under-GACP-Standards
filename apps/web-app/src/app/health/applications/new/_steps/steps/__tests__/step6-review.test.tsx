@@ -136,6 +136,20 @@ describe('the form itself', () => {
         expect(html).not.toContain('data-from="server"');
         expect(html).toMatch(/[ก-๙]/);
     });
+
+    it('keeps the form markup and paper CSS, and drops script or handler payloads in that HTML', () => {
+        const html = render(
+            <Step6Review
+                {...base}
+                requirements={payload([], true)}
+                katorlor1Html={'<style>.k1{color:#1a1a1a}</style><div class="k1"><h1 data-from="server">แบบ กทล ๑</h1></div><script>alert(1)</script><img src=x onerror=alert(1)>'}
+            />,
+        );
+        expect(html).toContain('แบบ กทล ๑');
+        expect(html).toContain('.k1{color:#1a1a1a}');
+        expect(html).not.toContain('<script>alert(1)</script>');
+        expect(html).not.toMatch(/onerror\s*=/i);
+    });
 });
 
 describe('what it refuses to invent', () => {
