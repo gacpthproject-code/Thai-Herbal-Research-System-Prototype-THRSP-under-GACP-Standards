@@ -7,6 +7,8 @@
  */
 
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -65,26 +67,44 @@ function resolveUrl(baseUrl, route) {
     return new URL(route, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
 }
 
+function headerValue(headers, name) {
+    const value = headers[name] ?? headers[name.toLowerCase()];
+    return Array.isArray(value) ? value[0] : (value || null);
+}
+
+function requestGet(url, headers = {}) {
+    const parsed = new URL(url);
+    const lib = parsed.protocol === 'https:' ? https : http;
+    return new Promise((resolve, reject) => {
+        const req = lib.request(parsed, { method: 'GET', headers }, (res) => {
+            const chunks = [];
+            res.on('data', (chunk) => chunks.push(chunk));
+            res.on('end', () => {
+                resolve({
+                    status: res.statusCode,
+                    headers: res.headers,
+                    body: Buffer.concat(chunks),
+                });
+            });
+        });
+        req.on('error', reject);
+        req.end();
+    });
+}
+
 async function timedGet(url, headers = {}) {
     const started = process.hrtime.bigint();
-    // Node fetch sends Cache-Control: no-cache by default. Demo treats that as
-    // a cache bypass and answers 200 even when If-None-Match matches the ETag.
-    const response = await fetch(url, {
-        headers: {
-            'Cache-Control': 'max-age=0',
-            ...headers,
-        },
-        redirect: 'manual',
-    });
+    // Use node:http/https so the client does not add Cache-Control: no-cache
+    // or Pragma, which makes demo answer 200 even when If-None-Match matches.
+    const response = await requestGet(url, headers);
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
-    const body = await response.arrayBuffer();
     return {
         status: response.status,
         elapsedMs,
-        etag: response.headers.get('etag'),
-        serverTiming: parseServerTiming(response.headers.get('server-timing')),
-        bytes: body.byteLength,
-        body,
+        etag: headerValue(response.headers, 'etag'),
+        serverTiming: parseServerTiming(headerValue(response.headers, 'server-timing')),
+        bytes: response.body.byteLength,
+        body: response.body,
     };
 }
 
@@ -93,7 +113,7 @@ function parseJsonBody(sample) {
         return null;
     }
     try {
-        return JSON.parse(Buffer.from(sample.body).toString('utf8'));
+        return JSON.parse(sample.body.toString('utf8'));
     } catch {
         return null;
     }
@@ -167,12 +187,14 @@ export async function measureRoute(baseUrl, route, warmup, runs) {
     let revalidationRequests = 0;
     if (etag) {
         for (let i = 0; i < runs; i += 1) {
+            revalidationRequests += 1;
             try {
                 const conditional = await timedGet(url, { 'If-None-Match': etag });
-                revalidationRequests += 1;
                 revalidationSamples.push(conditional.elapsedMs);
                 if (conditional.status === 304) {
                     revalidated += 1;
+                } else if (conditional.status < 200 || conditional.status >= 300) {
+                    revalidationErrors += 1;
                 }
             } catch {
                 revalidationErrors += 1;
@@ -180,19 +202,23 @@ export async function measureRoute(baseUrl, route, warmup, runs) {
         }
     }
 
+    const revalidationRate = !etag || revalidationErrors > 0 || revalidationRequests === 0
+        ? null
+        : revalidated / revalidationRequests;
+
     return {
         url,
         latencyMs: summarizeLatencies(samples),
         errors,
         non2xx,
         etag,
-        revalidationRate: revalidationRequests === 0 ? 0 : revalidated / revalidationRequests,
+        revalidationRate,
         revalidation: {
             etag,
             requests: revalidationRequests,
             errors: revalidationErrors,
             status304: revalidated,
-            rate: revalidationRequests === 0 ? 0 : revalidated / revalidationRequests,
+            rate: revalidationRate,
             latencyMs: summarizeLatencies(revalidationSamples),
         },
         serverTiming: {
@@ -200,6 +226,31 @@ export async function measureRoute(baseUrl, route, warmup, runs) {
             db: summarizeLatencies(dbDurs),
         },
     };
+}
+
+export function formatRevalidationRate(row) {
+    if (!row?.etag) {
+        return 'n/a';
+    }
+    if ((row.revalidation?.errors || 0) > 0) {
+        return 'error';
+    }
+    const rate = row.revalidation?.rate ?? row.revalidationRate;
+    if (rate == null) {
+        return 'n/a';
+    }
+    return `${(rate * 100).toFixed(0)}%`;
+}
+
+export function reportHasErrors(report) {
+    if (report?.targetBuild?.error) {
+        return true;
+    }
+    return Object.values(report?.routes || {}).some((row) => (
+        (row.errors || 0) > 0
+        || (row.non2xx || 0) > 0
+        || (row.revalidation?.errors || 0) > 0
+    ));
 }
 
 export function renderMarkdown(report) {
@@ -220,13 +271,13 @@ export function renderMarkdown(report) {
     ];
     for (const [route, row] of Object.entries(report.routes)) {
         const fmt = (value) => (value == null ? '—' : Number(value).toFixed(2));
-        lines.push(`| ${route} | ${fmt(row.latencyMs.p50)} | ${fmt(row.latencyMs.p95)} | ${fmt(row.latencyMs.p99)} | ${row.errors} | ${row.non2xx} | ${(row.revalidationRate * 100).toFixed(0)}% | ${fmt(row.serverTiming.app.p50)} | ${fmt(row.serverTiming.db.p50)} |`);
+        lines.push(`| ${route} | ${fmt(row.latencyMs.p50)} | ${fmt(row.latencyMs.p95)} | ${fmt(row.latencyMs.p99)} | ${row.errors} | ${row.non2xx} | ${formatRevalidationRate(row)} | ${fmt(row.serverTiming.app.p50)} | ${fmt(row.serverTiming.db.p50)} |`);
     }
-    lines.push('', '## Revalidation', '', '| Route | ETag | requests | 304 | 304 rate | p50 ms | p95 ms | p99 ms |', '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+    lines.push('', '## Revalidation', '', '| Route | ETag | requests | 304 | errors | 304 rate | p50 ms | p95 ms | p99 ms |', '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
     for (const [route, row] of Object.entries(report.routes)) {
         const fmt = (value) => (value == null ? '—' : Number(value).toFixed(2));
         const revalidation = row.revalidation || {};
-        lines.push(`| ${route} | ${revalidation.etag || '—'} | ${revalidation.requests ?? 0} | ${revalidation.status304 ?? 0} | ${((revalidation.rate ?? row.revalidationRate ?? 0) * 100).toFixed(0)}% | ${fmt(revalidation.latencyMs?.p50)} | ${fmt(revalidation.latencyMs?.p95)} | ${fmt(revalidation.latencyMs?.p99)} |`);
+        lines.push(`| ${route} | ${revalidation.etag || '—'} | ${revalidation.requests ?? 0} | ${revalidation.status304 ?? 0} | ${revalidation.errors ?? 0} | ${formatRevalidationRate(row)} | ${fmt(revalidation.latencyMs?.p50)} | ${fmt(revalidation.latencyMs?.p95)} | ${fmt(revalidation.latencyMs?.p99)} |`);
     }
     lines.push('');
     return lines.join('\n');
@@ -251,6 +302,9 @@ async function runBenchmark(args) {
     const markdown = renderMarkdown(report);
     await writeFile(mdPath, markdown);
     process.stdout.write(markdown);
+    if (reportHasErrors(report)) {
+        process.exitCode = 1;
+    }
     return report;
 }
 

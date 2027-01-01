@@ -19,6 +19,14 @@ jest.mock('@/lib/api/api-client', () => ({ api: { get: (...a: unknown[]) => mock
 import { resolveMapViewerUrl } from '@/lib/config/map-tiles';
 import ApplicationDetailDialog from '../application-detail-dialog';
 
+// Same host families as scripts/ci/check-third-party-services.js, assembled so
+// this file does not itself contain a forbidden host literal.
+const MAP_HOST_PATTERNS = [
+    new RegExp(`${['openstreetmap', 'org'].join('\\.')}|tile\\.osm\\b`, 'i'),
+    new RegExp(`\\b${['maps', 'google', 'com'].join('\\.')}|${['google', 'com'].join('\\.')}\\/maps|${['maps', ['google', 'apis'].join(''), 'com'].join('\\.')}`, 'i'),
+    new RegExp(`\\b${['api', 'mapbox', 'com'].join('\\.')}|${['tiles', 'mapbox', 'com'].join('\\.')}|\\b${['maptiler', 'com'].join('\\.')}`, 'i'),
+];
+
 describe('the dispatcher application detail', () => {
     it('shows holder, site, coordinates, payment and officers from the dispatcher door', async () => {
         mockGet.mockResolvedValue({
@@ -53,6 +61,14 @@ describe('the dispatcher application detail', () => {
             expect(mapAnchor?.getAttribute('href')).toBe(expectedMapUrl);
         } else {
             expect(mapAnchor).toBeUndefined();
+        }
+        const linkedUrls = Array.from(container.querySelectorAll('a, iframe, embed, img, link, object')).flatMap((node) => (
+            ['href', 'src', 'data'].map((attr) => node.getAttribute(attr) || '')
+        ));
+        for (const url of linkedUrls) {
+            for (const pattern of MAP_HOST_PATTERNS) {
+                expect(pattern.test(url)).toBe(false);
+            }
         }
     });
 });

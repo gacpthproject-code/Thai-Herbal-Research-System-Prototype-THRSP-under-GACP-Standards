@@ -126,6 +126,7 @@ describe('GET /api/datasets/herb-knowledge/export', () => {
     const asUser = (u) => JSON.stringify(u);
     const ADMIN = { id: 'admin', canonicalRole: 'system_admin_dtam', organizationId: 'org-1' };
     const REVIEWER = { id: 'rev', canonicalRole: 'document_reviewer', organizationId: 'org-1' };
+    const PLATFORM_ADMIN = { id: 'plat', canonicalRole: 'system_admin_platform', organizationId: 'org-1' };
 
     const FIXTURE = [
         {
@@ -142,6 +143,11 @@ describe('GET /api/datasets/herb-knowledge/export', () => {
             id: 'draft-1', createdAt: new Date('2026-01-03T00:00:00Z'), herbCode: 'TURMERIC',
             category: 'GENERAL', title: 'draft', content: 'no', valueNumber: null, unit: null,
             source: 'ai', verificationStatus: 'AI_DRAFT', isActive: true,
+        },
+        {
+            id: 'rejected-1', createdAt: new Date('2026-01-04T00:00:00Z'), herbCode: 'TURMERIC',
+            category: 'GENERAL', title: 'rejected', content: 'no', valueNumber: null, unit: null,
+            source: 'doc', verificationStatus: 'REJECTED', isActive: true,
         },
     ];
 
@@ -184,6 +190,15 @@ describe('GET /api/datasets/herb-knowledge/export', () => {
         expect(mockFindMany).not.toHaveBeenCalled();
     });
 
+    test('system_admin_platform is 403', async () => {
+        const request = require('supertest');
+        const res = await request(app())
+            .get('/api/datasets/herb-knowledge/export?format=jsonl')
+            .set('x-test-user', asUser(PLATFORM_ADMIN));
+        expect(res.status).toBe(403);
+        expect(mockFindMany).not.toHaveBeenCalled();
+    });
+
     test('authorized export returns only CITED and SSRU_VERIFIED rows', async () => {
         const request = require('supertest');
         const res = await request(app())
@@ -195,5 +210,7 @@ describe('GET /api/datasets/herb-knowledge/export', () => {
         expect(rows.every((row) => row.verificationStatus === 'CITED' || row.verificationStatus === 'SSRU_VERIFIED')).toBe(true);
         expect(res.text).not.toContain('AI_DRAFT');
         expect(res.text).not.toContain('draft-1');
+        expect(res.text).not.toContain('REJECTED');
+        expect(res.text).not.toContain('rejected-1');
     });
 });
