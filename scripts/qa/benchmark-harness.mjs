@@ -61,9 +61,21 @@ function parseArgs(argv) {
     return args;
 }
 
+function resolveUrl(baseUrl, route) {
+    return new URL(route, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
+}
+
 async function timedGet(url, headers = {}) {
     const started = process.hrtime.bigint();
-    const response = await fetch(url, { headers, redirect: 'manual' });
+    // Node fetch sends Cache-Control: no-cache by default. Demo treats that as
+    // a cache bypass and answers 200 even when If-None-Match matches the ETag.
+    const response = await fetch(url, {
+        headers: {
+            'Cache-Control': 'max-age=0',
+            ...headers,
+        },
+        redirect: 'manual',
+    });
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     const body = await response.arrayBuffer();
     return {
@@ -72,11 +84,47 @@ async function timedGet(url, headers = {}) {
         etag: response.headers.get('etag'),
         serverTiming: parseServerTiming(response.headers.get('server-timing')),
         bytes: body.byteLength,
+        body,
     };
 }
 
-async function measureRoute(baseUrl, route, warmup, runs) {
-    const url = new URL(route, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
+function parseJsonBody(sample) {
+    if (!sample?.body || sample.body.byteLength === 0) {
+        return null;
+    }
+    try {
+        return JSON.parse(Buffer.from(sample.body).toString('utf8'));
+    } catch {
+        return null;
+    }
+}
+
+export async function fetchTargetBuild(baseUrl) {
+    const url = resolveUrl(baseUrl, '/api/health');
+    try {
+        const sample = await timedGet(url);
+        const payload = parseJsonBody(sample) || {};
+        return {
+            url,
+            status: sample.status,
+            version: payload.version ?? null,
+            revision: payload.revision ?? null,
+            builtAt: payload.builtAt ?? null,
+        };
+    } catch (error) {
+        return {
+            url,
+            status: null,
+            version: null,
+            revision: null,
+            builtAt: null,
+            error: error instanceof Error ? error.message : String(error),
+        };
+    }
+}
+
+export async function measureRoute(baseUrl, route, warmup, runs) {
+    const url = resolveUrl(baseUrl, route);
     for (let i = 0; i < warmup; i += 1) {
         try {
             await timedGet(url);
@@ -88,33 +136,47 @@ async function measureRoute(baseUrl, route, warmup, runs) {
     const samples = [];
     let errors = 0;
     let non2xx = 0;
-    let etagHits = 0;
-    let revalidated = 0;
+    let etag = null;
     const appDurs = [];
     const dbDurs = [];
 
     for (let i = 0; i < runs; i += 1) {
         try {
-            const first = await timedGet(url);
-            samples.push(first.elapsedMs);
-            if (first.status < 200 || first.status >= 300) {
+            const sample = await timedGet(url);
+            samples.push(sample.elapsedMs);
+            if (sample.status < 200 || sample.status >= 300) {
                 non2xx += 1;
             }
-            if (first.serverTiming.appDurMs != null) {
-                appDurs.push(first.serverTiming.appDurMs);
+            if (sample.serverTiming.appDurMs != null) {
+                appDurs.push(sample.serverTiming.appDurMs);
             }
-            if (first.serverTiming.dbDurMs != null) {
-                dbDurs.push(first.serverTiming.dbDurMs);
+            if (sample.serverTiming.dbDurMs != null) {
+                dbDurs.push(sample.serverTiming.dbDurMs);
             }
-            if (first.etag) {
-                etagHits += 1;
-                const conditional = await timedGet(url, { 'If-None-Match': first.etag });
-                if (conditional.status === 304) {
-                    revalidated += 1;
-                }
+            if (!etag && sample.status === 200 && sample.etag) {
+                etag = sample.etag;
             }
         } catch {
             errors += 1;
+        }
+    }
+
+    const revalidationSamples = [];
+    let revalidationErrors = 0;
+    let revalidated = 0;
+    let revalidationRequests = 0;
+    if (etag) {
+        for (let i = 0; i < runs; i += 1) {
+            try {
+                const conditional = await timedGet(url, { 'If-None-Match': etag });
+                revalidationRequests += 1;
+                revalidationSamples.push(conditional.elapsedMs);
+                if (conditional.status === 304) {
+                    revalidated += 1;
+                }
+            } catch {
+                revalidationErrors += 1;
+            }
         }
     }
 
@@ -123,9 +185,16 @@ async function measureRoute(baseUrl, route, warmup, runs) {
         latencyMs: summarizeLatencies(samples),
         errors,
         non2xx,
-        etagResponses: etagHits,
-        revalidated304: revalidated,
-        revalidationRate: etagHits === 0 ? 0 : revalidated / etagHits,
+        etag,
+        revalidationRate: revalidationRequests === 0 ? 0 : revalidated / revalidationRequests,
+        revalidation: {
+            etag,
+            requests: revalidationRequests,
+            errors: revalidationErrors,
+            status304: revalidated,
+            rate: revalidationRequests === 0 ? 0 : revalidated / revalidationRequests,
+            latencyMs: summarizeLatencies(revalidationSamples),
+        },
         serverTiming: {
             app: summarizeLatencies(appDurs),
             db: summarizeLatencies(dbDurs),
@@ -133,12 +202,18 @@ async function measureRoute(baseUrl, route, warmup, runs) {
     };
 }
 
-function renderMarkdown(report) {
+export function renderMarkdown(report) {
+    const build = report.targetBuild || {};
     const lines = [
         `# Benchmark ${report.baseUrl}`,
         '',
         `Generated: ${report.generatedAt}`,
         `Warmup: ${report.warmup}  Runs: ${report.runs}`,
+        `Target revision: ${build.revision || 'unknown'}`,
+        `Target builtAt: ${build.builtAt || 'unknown'}`,
+        `Target version: ${build.version || 'unknown'}`,
+        '',
+        '## Plain GET latency',
         '',
         '| Route | p50 ms | p95 ms | p99 ms | errors | non-2xx | 304 rate | app;dur p50 | db;dur p50 |',
         '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -146,6 +221,12 @@ function renderMarkdown(report) {
     for (const [route, row] of Object.entries(report.routes)) {
         const fmt = (value) => (value == null ? '—' : Number(value).toFixed(2));
         lines.push(`| ${route} | ${fmt(row.latencyMs.p50)} | ${fmt(row.latencyMs.p95)} | ${fmt(row.latencyMs.p99)} | ${row.errors} | ${row.non2xx} | ${(row.revalidationRate * 100).toFixed(0)}% | ${fmt(row.serverTiming.app.p50)} | ${fmt(row.serverTiming.db.p50)} |`);
+    }
+    lines.push('', '## Revalidation', '', '| Route | ETag | requests | 304 | 304 rate | p50 ms | p95 ms | p99 ms |', '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+    for (const [route, row] of Object.entries(report.routes)) {
+        const fmt = (value) => (value == null ? '—' : Number(value).toFixed(2));
+        const revalidation = row.revalidation || {};
+        lines.push(`| ${route} | ${revalidation.etag || '—'} | ${revalidation.requests ?? 0} | ${revalidation.status304 ?? 0} | ${((revalidation.rate ?? row.revalidationRate ?? 0) * 100).toFixed(0)}% | ${fmt(revalidation.latencyMs?.p50)} | ${fmt(revalidation.latencyMs?.p95)} | ${fmt(revalidation.latencyMs?.p99)} |`);
     }
     lines.push('');
     return lines.join('\n');
@@ -157,6 +238,7 @@ async function runBenchmark(args) {
         generatedAt: new Date().toISOString(),
         warmup: args.warmup,
         runs: args.runs,
+        targetBuild: await fetchTargetBuild(args.baseUrl),
         routes: {},
     };
     for (const route of args.routes) {
