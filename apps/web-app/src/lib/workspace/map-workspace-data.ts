@@ -9,6 +9,7 @@ import type {
   WorkspaceRole,
 } from './workspace-types';
 import { resolveWorkspaceRole, roleWorkspaceConfig } from './resolve-workspace-role';
+import { slaStateFromRow } from './sla';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -39,11 +40,7 @@ function statusLabel(status: string): string {
 }
 
 function slaFrom(row: Record<string, unknown>): QueueSlaState {
-  const sla = asRecord(row.sla);
-  if (sla?.isOverdue === true || row.overdue === true || row.isOverdue === true) return 'overdue';
-  if (sla?.dueSoon === true || row.dueSoon === true) return 'due_soon';
-  if (sla || row.dueAt || row.scheduledDate) return 'on_track';
-  return 'unknown';
+  return slaStateFromRow(row);
 }
 
 function applicantName(row: Record<string, unknown>): string {

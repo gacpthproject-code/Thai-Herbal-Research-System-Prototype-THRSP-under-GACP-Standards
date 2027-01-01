@@ -1,20 +1,20 @@
 import ClientView from './client-view';
 import { Metadata } from 'next';
+import { RoleWorkspaceShell } from '@/components/workspace/role-workspace-shell';
+import { loadStaffWorkspace } from '@/lib/workspace/load-workspace';
+import { resolveWorkspaceRole } from '@/lib/workspace/resolve-workspace-role';
 
 export const metadata: Metadata = {
   title: 'ผู้ตรวจเอกสาร | GACP Platform',
   description: 'ผู้ตรวจเอกสาร คิวงานตรวจเอกสารและการติดตามกำหนดเวลา GACP',
 };
 
-/**
- * Server Component wrapper — exports route metadata at build-time and
- * renders the DOCUMENT_REVIEWER launchpad Client island below (B5: the
- * reviewer gets its own dedicated landing route, separate from the shared
- * /provider/dashboard).
- */
-export default function Page() {
+export default async function Page() {
+  const loaded = await loadStaffWorkspace();
+  const showWorkspace = loaded.kind === 'ready' && resolveWorkspaceRole(loaded.rawRole) === 'reviewer';
   return (
     <main className="h-full min-h-screen w-full">
+      {showWorkspace && loaded.kind === 'ready' ? <RoleWorkspaceShell model={loaded.model} /> : null}
       <ClientView />
     </main>
   );

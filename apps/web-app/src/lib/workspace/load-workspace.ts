@@ -89,15 +89,3 @@ export async function loadStaffWorkspace(): Promise<WorkspaceLoadResult> {
   };
 }
 
-export async function loadAdminWorkspace(): Promise<WorkspaceLoadResult> {
-  const loaded = await loadStaffWorkspace();
-  if (loaded.kind === 'unauthenticated') return loaded;
-  if (resolveWorkspaceRole(loaded.rawRole) !== 'system_admin_dtam') {
-    return {
-      kind: 'ready',
-      rawRole: loaded.rawRole,
-      model: emptyWorkspaceModel(loaded.rawRole, loaded.model.firstName, null),
-    };
-  }
-  return loaded;
-}
