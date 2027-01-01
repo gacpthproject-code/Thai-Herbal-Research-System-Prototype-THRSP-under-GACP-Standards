@@ -18,7 +18,6 @@ import { Badge } from '@/components/ui/primitives/badge';
 import { Card } from '@/components/ui/primitives/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/primitives/dialog';
 import { SummaryHeader } from '@/components/feature';
-import { notifications } from '@/lib/notifications';
 import { lotStatusLabel } from '@/lib/planting-labels';
 import { packageTypeLabel } from '@/lib/trace/package-type-labels';
 
@@ -68,9 +67,6 @@ interface ApiResponse<T> {
     data?: T;
     message?: string;
 }
-
-const POLL_MAX_ATTEMPTS = 30;
-const POLL_DELAY_MS = 2000;
 
 function formatDate(dateStr: string): string {
     if (!dateStr) return '-';

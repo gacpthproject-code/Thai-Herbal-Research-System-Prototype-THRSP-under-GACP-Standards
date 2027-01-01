@@ -1,5 +1,3 @@
-'use client';
-
 import { AccountingDashboardClient } from './accounting-dashboard-client';
 
 /**

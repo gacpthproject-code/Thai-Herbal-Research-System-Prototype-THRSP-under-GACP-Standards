@@ -136,7 +136,7 @@ export default function TracePage({ initialData = null }: { initialData?: TraceD
         <div className="min-h-screen bg-green-50 pb-20 text-slate-900">
             {/* --- Hero Header (Passport Style) --- */}
             <div
-                className="relative min-h-[320px] pb-[76px] rounded-b-[2rem] bg-[radial-gradient(circle_at_center,theme(colors.mantine.teal.9),theme(colors.mantine.green.9))]"
+                className="relative min-h-[320px] rounded-b-[2rem] bg-[radial-gradient(circle_at_center,theme(colors.mantine.teal.9),theme(colors.mantine.green.9))] pb-[76px]"
                 /* The hero was h-[320px] with overflow:hidden while the card below is
                    pulled up by -mt-[60px]. On a phone the Thai headline wraps to two
                    lines and the second one fell inside the overlap: 16px of

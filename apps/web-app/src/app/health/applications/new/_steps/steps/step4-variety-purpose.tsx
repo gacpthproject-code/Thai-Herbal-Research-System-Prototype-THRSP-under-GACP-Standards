@@ -14,9 +14,8 @@
  * Presentational; the routed container below owns the store.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApplicationFlowStore, type WizardState } from '../hooks/use-application-flow-store';
-import { FALLBACK_PLANTS } from './plant-selection-config';
 import {
     OBJECTIVE_OPTIONS,
     VARIETY_KIND_OPTIONS,
@@ -85,7 +84,6 @@ export function Step4VarietyPurpose({
     const notice = carriedOverNotice(requestType);
     const licenceNotice = licenceNoticeFor(objectives, plantId);
     const rows = varieties.length > 0 ? varieties : [emptyVarietyRow()];
-    const openPlants = useMemo(() => FALLBACK_PLANTS.filter((p) => p.enabled), []);
 
     // Order 143(4): ข้อ ๓ names at least one variety. Said under the first name box once the
     // applicant has left a name box, or at once when a row was started without a name, or
@@ -118,7 +116,7 @@ export function Step4VarietyPurpose({
     return (
         <div className="space-y-8">
             {notice && (
-                <p role="status" className="border-leaf-300 bg-leaf-soft rounded-xl border px-4 py-3 text-sm leading-relaxed text-foreground">
+                <p role="status" className="rounded-xl border border-leaf-300 bg-leaf-soft px-4 py-3 text-sm leading-relaxed text-foreground">
                     {notice}
                 </p>
             )}
@@ -194,7 +192,7 @@ export function Step4VarietyPurpose({
                 <button
                     type="button"
                     onClick={() => onChange('varieties', [...rows, emptyVarietyRow()])}
-                    className="hover:bg-leaf-soft rounded-lg border border-leaf-300 px-3 py-1.5 text-[13px] text-leaf-700"
+                    className="rounded-lg border border-leaf-300 px-3 py-1.5 text-[13px] text-leaf-700 hover:bg-leaf-soft"
                 >
                     {STEP4_COPY_TH.addVariety}
                 </button>

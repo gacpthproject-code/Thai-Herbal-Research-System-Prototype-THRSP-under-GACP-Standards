@@ -1,13 +1,12 @@
-'use client';
+export const dynamic = 'force-dynamic';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
   BarChart3,
   DollarSign,
-  RefreshCcw,
   Shield,
   TrendingUp,
   Users,
@@ -15,53 +14,19 @@ import {
 import { Badge } from '@/components/ui/primitives/badge';
 import { Button } from '@/components/ui/primitives/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/primitives/card';
-import { Spinner } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
-import { apiClient } from '@/lib/api/api-client';
-import { getStatusLabel } from '@/lib/constants/workflow-states';
 import { SummaryHeader } from '@/components/feature';
+import { AdminDashboardRefresh } from '@/components/workspace/admin-dashboard-refresh';
+import { cn } from '@/lib/utils';
+import { getStatusLabel } from '@/lib/constants/workflow-states';
+import { providerLandingPath } from '@/lib/provider-role-config';
+import { loadAdminDashboard } from '@/lib/workspace/load-admin-dashboard';
 
-interface AdminDashboardData {
-  kpi: {
-    total: number;
-    certified: number;
-    inReview: number;
-    auditPhase: number;
-    unassigned: number;
-    pendingPayment: number;
-    newToday: number;
-    slaBreach: number;
-  };
-  revenue: {
-    last30Days: number;
-    today: number;
-  };
-  auditors: {
-    id: string;
-    name: string;
-    role: string;
-    active: number;
-    capacity: number;
-    utilization: number;
-    availability: 'AVAILABLE' | 'BUSY' | 'FULL';
-  }[];
-  timeline: {
-    id: string;
-    applicationNumber: string;
-    status: string;
-    applicantName: string;
-    updatedAt: string | null;
-  }[];
-  statusBreakdown: Record<string, number>;
-}
-
-// Alias for non-canonical states only; canonical labels come from workflow-states.ts
-const _EXTRA_LABELS: Record<string, string> = {
+const EXTRA_LABELS: Record<string, string> = {
   REGISTERED: 'ลงทะเบียน',
 };
 
 function resolveStatusLabel(status: string): string {
-  return _EXTRA_LABELS[status] || getStatusLabel(status);
+  return EXTRA_LABELS[status] || getStatusLabel(status);
 }
 
 function formatCurrency(value: number): string {
@@ -81,53 +46,23 @@ function formatDateTime(value?: string | null): string {
   });
 }
 
-export default function AdminDashboardPage() {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<AdminDashboardData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.get<AdminDashboardData>('/provider/admin/dashboard');
-      if (res.success && res.data) {
-        setData(res.data);
-      } else {
-        setError(res.error || 'ไม่สามารถโหลดข้อมูลได้');
-      }
-    } catch {
-      setError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const kpi = data?.kpi;
-  const revenue = data?.revenue;
-
-  const statusEntries = useMemo(() => {
-    if (!data?.statusBreakdown) return [];
-    return Object.entries(data.statusBreakdown)
-      .filter(([, count]) => count > 0)
-      .sort(([, a], [, b]) => b - a);
-  }, [data?.statusBreakdown]);
-
-  if (loading) {
-    return (
-      <div className="flex h-[50vh] items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    );
+export default async function AdminDashboardPage() {
+  const loaded = await loadAdminDashboard();
+  if (loaded.kind === 'unauthenticated') {
+    redirect('/auth/provider/login');
+  }
+  if (loaded.kind === 'forbidden') {
+    redirect(providerLandingPath(loaded.rawRole) || '/provider/dashboard');
   }
 
+  const { data, fetchError } = loaded;
+  const kpi = data.kpi;
+  const revenue = data.revenue;
+  const statusEntries = Object.entries(data.statusBreakdown)
+    .filter(([, count]) => count > 0)
+    .sort(([, a], [, b]) => b - a);
+
   return (
-    // Wave E.2-B (batch 8): SummaryHeader replaces inline h2+p+refresh.
-    // The headline KPIs (total / certified / SLA breach) move into
-    // SummaryHeader.metrics so the chrome already conveys the
-    // dashboard's punchline before the user scrolls.
     <div className="animate-fade-in space-y-6">
       {/* X5-FIX-B H-11: gov-gradient brand cue — ADMIN was 0% covered
           per X5-A/X5-B audit; mirror the X3-FIX-B + X4-FIX-B contract. */}
@@ -145,29 +80,21 @@ export default function AdminDashboardPage() {
               ],
             }
           : {})}
-        actions={
-          <Button variant="outline" size="sm" className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-offset-2" onClick={load}>
-            <RefreshCcw className="mr-2 h-4 w-4" aria-hidden="true" /> รีเฟรช
-          </Button>
-        }
+        actions={<AdminDashboardRefresh />}
         className="gov-gradient border-none shadow-xl shadow-primary/20"
       />
 
-      {error && (
+      {fetchError && (
         <Card className="rounded-2xl border-destructive/30 bg-destructive/5" role="alert" aria-live="polite">
           <CardContent className="flex items-center gap-3 p-4 text-sm font-bold text-destructive">
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-            {error}
+            {fetchError}
           </CardContent>
         </Card>
       )}
 
       {kpi && (
         <>
-          {/* Headline KPIs (total / certified / inReview+audit / SLA breach)
-              now ride in the SummaryHeader above — no duplicate KpiCard row. */}
-
-          {/* Queue Status Row */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <QueueCard label="ยังไม่ได้มอบหมาย" value={kpi.unassigned} tone="warning" href="/provider/coordinator" />
             <QueueCard label="ตรวจเอกสาร" value={kpi.inReview} tone="info" href="/provider/applications" />
@@ -176,8 +103,7 @@ export default function AdminDashboardPage() {
             <QueueCard label="ใหม่วันนี้" value={kpi.newToday} tone="success" />
           </div>
 
-          {/* Revenue Row */}
-          {revenue && (
+          {revenue ? (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <Card className="rounded-2xl border-border bg-leaf-soft shadow-sm dark:bg-primary-900/20">
                 <CardContent className="flex items-center gap-4 p-6">
@@ -202,13 +128,13 @@ export default function AdminDashboardPage() {
                 </CardContent>
               </Card>
             </div>
+          ) : (
+            <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีข้อมูลรายได้</p>
           )}
         </>
       )}
 
-      {/* Main Grid: Workload + Timeline + Status */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Auditor Workload */}
         <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm lg:col-span-1">
           <CardHeader className="border-b border-border/50 bg-muted/30 px-6 py-4">
             <CardTitle className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
@@ -217,26 +143,26 @@ export default function AdminDashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            {data?.auditors && data.auditors.length > 0 ? (
+            {data.auditors.length > 0 ? (
               <div className="space-y-4">
-                {data.auditors.map((a) => {
-                  const barColor = a.availability === 'FULL' ? 'bg-red-500' : a.availability === 'BUSY' ? 'bg-amber-500' : 'bg-leaf-600';
+                {data.auditors.map((auditor) => {
+                  const barColor = auditor.availability === 'FULL' ? 'bg-red-500' : auditor.availability === 'BUSY' ? 'bg-amber-500' : 'bg-leaf-600';
                   return (
-                    <div key={a.id} className="space-y-1.5">
+                    <div key={auditor.id} className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <p className="text-sm font-bold text-foreground">{a.name}</p>
+                        <p className="text-sm font-bold text-foreground">{auditor.name}</p>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-muted-foreground">{a.active}/{a.capacity}</span>
+                          <span className="text-xs text-muted-foreground">{auditor.active}/{auditor.capacity}</span>
                           <Badge
-                            variant={a.availability === 'FULL' ? 'destructive' : a.availability === 'BUSY' ? 'secondary' : 'outline'}
+                            variant={auditor.availability === 'FULL' ? 'destructive' : auditor.availability === 'BUSY' ? 'secondary' : 'outline'}
                             className="rounded-md text-[10px]"
                           >
-                            {a.availability === 'FULL' ? 'เต็ม' : a.availability === 'BUSY' ? 'ยุ่ง' : 'ว่าง'}
+                            {auditor.availability === 'FULL' ? 'เต็ม' : auditor.availability === 'BUSY' ? 'ยุ่ง' : 'ว่าง'}
                           </Badge>
                         </div>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                        <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${a.utilization}%` }} />
+                        <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${auditor.utilization}%` }} />
                       </div>
                     </div>
                   );
@@ -248,7 +174,6 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Activity Timeline */}
         <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm lg:col-span-1">
           <CardHeader className="border-b border-border/50 bg-muted/30 px-6 py-4">
             <CardTitle className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
@@ -257,7 +182,7 @@ export default function AdminDashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            {data?.timeline && data.timeline.length > 0 ? (
+            {data.timeline.length > 0 ? (
               <div className="relative space-y-5 before:absolute before:bottom-2 before:left-[11px] before:top-2 before:w-px before:bg-border">
                 {data.timeline.slice(0, 10).map((item) => (
                   <Link
@@ -282,7 +207,6 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Status Breakdown */}
         <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm lg:col-span-1">
           <CardHeader className="border-b border-border/50 bg-muted/30 px-6 py-4">
             <CardTitle className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
@@ -309,7 +233,7 @@ export default function AdminDashboardPage() {
                             status === 'CERTIFIED' ? 'bg-leaf-600' :
                             status === 'CANCELLED' ? 'bg-red-500' :
                             status.includes('PENDING') ? 'bg-amber-500' :
-                            'bg-primary'
+                            'bg-primary',
                           )}
                           style={{ width: `${pct}%` }}
                         />
@@ -325,7 +249,6 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
 
-      {/* Quick Actions */}
       <Card className="rounded-2xl border-border bg-card shadow-sm">
         <CardHeader className="px-6 py-4">
           <CardTitle className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
@@ -337,9 +260,6 @@ export default function AdminDashboardPage() {
           <Button asChild variant="outline" className="rounded-xl font-bold">
             <Link href="/provider/coordinator">ศูนย์จัดสรรงาน</Link>
           </Button>
-          {/* /admin/users is a legacy redirect to /provider/management; link
-              directly to avoid the bounce and match the other /provider/* Quick
-              Actions on this page. */}
           <Button asChild variant="outline" className="rounded-xl font-bold">
             <Link href="/provider/management">จัดการผู้ใช้</Link>
           </Button>
@@ -363,7 +283,6 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
 
 function QueueCard({ label, value, tone, href }: {
   label: string;

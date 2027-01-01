@@ -34,8 +34,14 @@ const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
  * ยังทำงาน · ต้องลอกทิ้งก่อนตัดสิน ไม่ใช่หลังตัดสิน
  */
 function stripIgnorable(value: string): string {
-    // eslint-disable-next-line no-control-regex
-    return value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');
+    let stripped = '';
+    for (const char of value) {
+        const code = char.charCodeAt(0);
+        if (code > 0x20 && (code < 0x7f || code > 0x9f)) {
+            stripped += char;
+        }
+    }
+    return stripped;
 }
 
 /**

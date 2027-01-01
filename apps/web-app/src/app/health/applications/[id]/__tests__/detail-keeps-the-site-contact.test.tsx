@@ -38,9 +38,6 @@ jest.mock('@/lib/services/auth-service-session', () => ({
 
 import ApplicationDetailPage from '../client-view';
 
-// 2026-10-12 09:30 Bangkok
-const WHEN = '2026-10-12T02:30:00.000Z';
-
 const base = {
     id: 'app-booked', applicationId: 'app-booked', applicationNumber: 'APP-2569-BOOK', status: 'AUDIT_CONFIRMED',
     workflowState: 'AUDIT_CONFIRMED', phase1Status: 'PAID', phase2Status: 'PAID',

@@ -1,5 +1,8 @@
 import ClientView from './client-view';
 import { Metadata } from 'next';
+import { RoleWorkspaceShell } from '@/components/workspace/role-workspace-shell';
+import { loadStaffWorkspace } from '@/lib/workspace/load-workspace';
+import { resolveWorkspaceRole } from '@/lib/workspace/resolve-workspace-role';
 
 export const metadata: Metadata = {
   title: 'ตัดสินให้การรับรอง | GACP Platform',
@@ -14,9 +17,12 @@ export const metadata: Metadata = {
  * สิทธิ์ที่ผู้อนุมัติ **ตั้งใจ** ไม่มี (ถ้ามี การถือสองบทบาทจะแปลว่าทำงานตัวเองครบวงจร)
  * ⇒ ผู้อนุมัติที่เข้าหน้านั้นจะเจอ error ทันทีทั้งที่ทุกอย่างทำงานถูกต้อง
  */
-export default function Page() {
+export default async function Page() {
+  const loaded = await loadStaffWorkspace();
+  const showWorkspace = loaded.kind === 'ready' && resolveWorkspaceRole(loaded.rawRole) === 'approver';
   return (
     <main className="h-full min-h-screen w-full">
+      {showWorkspace && loaded.kind === 'ready' ? <RoleWorkspaceShell model={loaded.model} /> : null}
       <ClientView />
     </main>
   );
