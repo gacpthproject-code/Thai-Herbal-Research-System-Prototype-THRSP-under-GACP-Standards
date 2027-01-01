@@ -95,6 +95,27 @@ describe('/admin/dashboard RSC page', () => {
     expect(redirectMock).toHaveBeenCalledWith('/provider/reviewer');
   });
 
+  it.each([
+    ['field_inspector', '/provider/audits'],
+    ['certificate_approver', '/provider/certification-decisions'],
+    ['system_admin_platform', '/admin/organizations'],
+  ] as const)('redirects %s away from the admin dashboard', async (role, landing) => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { canonicalRole: role, role } }),
+    });
+    await expect(AdminDashboardPage()).rejects.toThrow(`REDIRECT:${landing}`);
+    expect(redirectMock).toHaveBeenCalledWith(landing);
+  });
+
+  it('redirects to login when the provider cookie is missing', async () => {
+    cookieGet.mockReturnValue(undefined);
+    await expect(AdminDashboardPage()).rejects.toThrow('REDIRECT:/auth/provider/login');
+    expect(redirectMock).toHaveBeenCalledWith('/auth/provider/login');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('redirects to login when /me fails', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: false,
