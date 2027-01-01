@@ -1,5 +1,3 @@
-'use client';
-
 import { NotificationPreferences } from '@/components/feature/notification-preferences';
 import { PageContainer } from '@/components/layout/page-system';
 
