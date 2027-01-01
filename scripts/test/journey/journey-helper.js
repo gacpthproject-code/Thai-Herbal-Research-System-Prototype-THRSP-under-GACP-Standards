@@ -14,6 +14,14 @@ const API = `${BASE_URL}/api`;
 const PASSWORD = 'Test@12345';
 const TIMESTAMP = Date.now();
 
+// Dedicated seed accounts from apps/backend/prisma/seed-gacp.js.
+const TEST_ACCOUNTS = {
+    health: '1100100100012',
+    reviewer: '1111111111111',
+    auditor: '2222222222222',
+    admin: '9876543210987',
+};
+
 // ─── Thai ID Generator ──────────────────────────────────────
 function generateThaiId(prefix) {
     const digits = prefix.split('').map(Number);
@@ -109,9 +117,51 @@ async function api(method, path, opts = {}) {
     }
 }
 
+function loginErrorCode(data) {
+    return data?.code || data?.error?.code || data?.error || null;
+}
+
+function classifyLoginResponse(response, token) {
+    if (!response || response.status === 0) {
+        const error = new Error(`login transport error: ${response?.error || 'network failure'}`);
+        error.kind = 'transport';
+        throw error;
+    }
+    if (response.status >= 500) {
+        const error = new Error(`login server error: HTTP ${response.status}`);
+        error.kind = 'server';
+        error.status = response.status;
+        throw error;
+    }
+    if (token) {
+        return { ok: true, token, status: response.status, reason: null, code: null };
+    }
+    const code = loginErrorCode(response.data);
+    if (response.status === 401 && (code === 'USER_NOT_FOUND' || code === 'INVALID_CREDENTIALS')) {
+        return {
+            ok: false,
+            token: null,
+            status: response.status,
+            reason: code === 'USER_NOT_FOUND' ? 'not_found' : 'invalid_credentials',
+            code,
+        };
+    }
+    if (response.status === 401 && code === 'INVALID_PASSWORD') {
+        return { ok: false, token: null, status: response.status, reason: 'invalid_credentials', code };
+    }
+    return {
+        ok: false,
+        token: null,
+        status: response.status,
+        reason: 'unexpected',
+        code,
+    };
+}
+
 async function loginHealth(identifier) {
     const r = await api('POST', '/auth/health/login', { body: { identifier, password: PASSWORD } });
-    return r.data?.data?.tokens?.accessToken || r.data?.data?.token || null;
+    const token = r.data?.data?.tokens?.accessToken || r.data?.data?.token || null;
+    return classifyLoginResponse(r, token);
 }
 
 async function registerHealth(healthId, extras = {}) {
@@ -129,12 +179,7 @@ async function registerHealth(healthId, extras = {}) {
     });
 }
 
-async function ensureHealthSession(healthId, extras = {}) {
-    const existing = await loginHealth(healthId);
-    if (existing) {
-        return existing;
-    }
-    await registerHealth(healthId, extras);
+async function ensureHealthSession(healthId) {
     return loginHealth(healthId);
 }
 
@@ -144,7 +189,21 @@ function e2eUnavailable(status) {
 
 async function loginProvider(providerId) {
     const r = await api('POST', '/auth/provider/login', { body: { providerId, password: PASSWORD } });
-    return r.data?.data?.token || null;
+    const token = r.data?.data?.token || r.data?.data?.tokens?.accessToken || null;
+    return classifyLoginResponse(r, token);
+}
+
+function settleLogin(runner, step, result) {
+    if (result?.ok && result.token) {
+        runner.pass(step, 'Token acquired');
+        return result.token;
+    }
+    if (result?.reason === 'not_found') {
+        runner.skip(step, 'SKIPPED: dedicated test account not found');
+        return null;
+    }
+    runner.fail(step, `${result?.reason || 'login_failed'} status ${result?.status ?? 'n/a'}`);
+    return null;
 }
 
 async function e2eReset(email) {
@@ -156,6 +215,6 @@ async function waitMs(ms) {
 }
 
 module.exports = {
-    BASE_URL, API, PASSWORD, TIMESTAMP,
-    generateThaiId, JourneyRunner, api, loginHealth, loginProvider, registerHealth, ensureHealthSession, e2eUnavailable, e2eReset, waitMs,
+    BASE_URL, API, PASSWORD, TIMESTAMP, TEST_ACCOUNTS,
+    generateThaiId, JourneyRunner, api, loginHealth, loginProvider, registerHealth, ensureHealthSession, settleLogin, classifyLoginResponse, e2eUnavailable, e2eReset, waitMs,
 };

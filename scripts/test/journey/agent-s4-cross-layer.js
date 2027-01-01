@@ -3,7 +3,7 @@
  * Agent S4 — Cross-Layer Integration
  * Tests: API ↔ DB ↔ Frontend data consistency across layers
  */
-const { JourneyRunner, api, ensureHealthSession, loginProvider, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 const https = require('https');
 
 const BASE = process.argv[2] || 'https://demo.gacpth.com';
@@ -50,14 +50,14 @@ async function main() {
         }
 
         // Step 4: Login API → Token → Dashboard API
-        const healthId = generateThaiId('110000000000');
-        const token = await ensureHealthSession(healthId);
+        const healthId = TEST_ACCOUNTS.health;
+        const token = settleLogin(j, 'Login → Token', await ensureHealthSession(healthId));
         if (token) {
             const dash = await api('GET', '/dashboard', { token });
             if (dash.ok) j.pass('Login → Token → Dashboard', `chain OK`);
             else j.fail('Token → Dashboard', `status: ${dash.status}`);
         } else {
-            j.fail('Login → Token', 'No token');
+            j.skip('Login → Token → Dashboard', 'SKIPPED: no health token');
         }
 
         await waitMs(300);

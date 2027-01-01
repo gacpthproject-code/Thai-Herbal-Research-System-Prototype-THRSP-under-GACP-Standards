@@ -3,7 +3,7 @@
  * Agent S2 — API Contract Validation
  * Tests: response shapes, required fields, data types, pagination, errors
  */
-const { JourneyRunner, api, ensureHealthSession, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent S2 — API Contract', '📜');
@@ -69,13 +69,8 @@ async function main() {
         }
 
         // Step 7: Login response has tokens
-        const healthId = generateThaiId('110000000000');
-        const token = await ensureHealthSession(healthId);
-        if (token) {
-            j.pass('Login response has tokens', 'keys: tokens/token');
-        } else {
-            j.fail('Login response', 'No token');
-        }
+        const healthId = TEST_ACCOUNTS.health;
+        const token = settleLogin(j, 'Login response has tokens', await ensureHealthSession(healthId));
         await waitMs(300);
 
         // Step 8: Dashboard response shape

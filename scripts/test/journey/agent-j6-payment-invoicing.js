@@ -3,7 +3,7 @@
  * Agent J6 — Payment & Invoicing Journey
  * Tests: pricing → fees → quotes → master data → calculations
  */
-const { JourneyRunner, api, ensureHealthSession, generateThaiId, waitMs } = require('./journey-helper');
+const { JourneyRunner, api, ensureHealthSession, settleLogin, TEST_ACCOUNTS, waitMs } = require('./journey-helper');
 
 async function main() {
     const j = new JourneyRunner('Agent J6 — Payment & Invoicing', '💰');
@@ -32,10 +32,8 @@ async function main() {
         else j.fail('Phase 2 invoice pricing', `status: ${pricingFees.status}`);
 
         // Step 4: Login as health user
-        const healthId = generateThaiId('110000000000');
-        const healthToken = await ensureHealthSession(healthId);
-        if (healthToken) j.pass('Login as health user', 'Token acquired');
-        else j.fail('Login as health user', 'No token');
+        const healthId = TEST_ACCOUNTS.health;
+        const healthToken = settleLogin(j, 'Login as health user', await ensureHealthSession(healthId));
 
         await waitMs(300);
 
