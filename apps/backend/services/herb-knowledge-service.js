@@ -279,6 +279,8 @@ async function updateEntry(id, payload) {
             patch.verifiedAt = ssru.verifiedAt;
         } else {
             patch.verificationStatus = payload.verificationStatus;
+            patch.verifiedBy = null;
+            patch.verifiedAt = null;
         }
     }
 
