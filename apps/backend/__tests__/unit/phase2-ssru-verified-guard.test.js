@@ -181,10 +181,18 @@ describe('AI_DRAFT and CITED behavior remains intact', () => {
 
     test('update still accepts AI_DRAFT and CITED without verifiedBy/verifiedAt', async () => {
         await herbService.updateEntry('e1', { verificationStatus: 'AI_DRAFT' });
-        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({ verificationStatus: 'AI_DRAFT' });
+        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({
+            verificationStatus: 'AI_DRAFT',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
 
         await herbService.updateEntry('e1', { verificationStatus: 'CITED' });
-        expect(mockEntryUpdate.mock.calls[1][0].data).toEqual({ verificationStatus: 'CITED' });
+        expect(mockEntryUpdate.mock.calls[1][0].data).toEqual({
+            verificationStatus: 'CITED',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
     });
 
     test('bulk import still loads AI_DRAFT/CITED rows and skips unverified SSRU_VERIFIED', async () => {
@@ -214,5 +222,72 @@ describe('AI_DRAFT and CITED behavior remains intact', () => {
             'AI_DRAFT', 'CITED', 'SSRU_VERIFIED',
         ]);
         expect(created[2].verifiedBy).toBe('ssru-reviewer-1');
+    });
+});
+
+describe('downgrade from SSRU_VERIFIED clears verification stamps', () => {
+    test('downgrade SSRU_VERIFIED to CITED clears verifiedBy and verifiedAt', async () => {
+        const entry = await herbService.updateEntry('e1', { verificationStatus: 'CITED' });
+
+        expect(entry.verificationStatus).toBe('CITED');
+        expect(entry.verifiedBy).toBeNull();
+        expect(entry.verifiedAt).toBeNull();
+        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({
+            verificationStatus: 'CITED',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
+    });
+
+    test('downgrade SSRU_VERIFIED to AI_DRAFT clears verifiedBy and verifiedAt', async () => {
+        const entry = await herbService.updateEntry('e1', { verificationStatus: 'AI_DRAFT' });
+
+        expect(entry.verificationStatus).toBe('AI_DRAFT');
+        expect(entry.verifiedBy).toBeNull();
+        expect(entry.verifiedAt).toBeNull();
+        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({
+            verificationStatus: 'AI_DRAFT',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
+    });
+
+    test('downgrade SSRU_VERIFIED to REJECTED clears verifiedBy and verifiedAt', async () => {
+        const entry = await herbService.updateEntry('e1', { verificationStatus: 'REJECTED' });
+
+        expect(entry.verificationStatus).toBe('REJECTED');
+        expect(entry.verifiedBy).toBeNull();
+        expect(entry.verifiedAt).toBeNull();
+        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({
+            verificationStatus: 'REJECTED',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
+    });
+
+    test('caller-supplied verifiedBy is nulled when status is not SSRU_VERIFIED', async () => {
+        const entry = await herbService.updateEntry('e1', {
+            verificationStatus: 'CITED',
+            verifiedBy: 'should-not-stick',
+            verifiedAt: '2026-06-01T00:00:00.000Z',
+        });
+
+        expect(entry.verifiedBy).toBeNull();
+        expect(entry.verifiedAt).toBeNull();
+        expect(mockEntryUpdate.mock.calls[0][0].data).toEqual({
+            verificationStatus: 'CITED',
+            verifiedBy: null,
+            verifiedAt: null,
+        });
+    });
+
+    test('update without verificationStatus leaves verification stamps untouched', async () => {
+        await herbService.updateEntry('e1', { title: 'ชื่อใหม่' });
+
+        const data = mockEntryUpdate.mock.calls[0][0].data;
+        expect(data).toEqual({ title: 'ชื่อใหม่' });
+        expect(data).not.toHaveProperty('verifiedBy');
+        expect(data).not.toHaveProperty('verifiedAt');
+        expect(data).not.toHaveProperty('verificationStatus');
     });
 });
