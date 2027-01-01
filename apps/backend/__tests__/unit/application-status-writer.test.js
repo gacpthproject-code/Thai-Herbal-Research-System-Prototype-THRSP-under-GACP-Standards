@@ -5,7 +5,7 @@
  *  - Required-args validation
  *  - prisma.application.update called with correct shape
  *  - onAudit callback fires with the right entry
- *  - onAudit failure does NOT throw (best-effort)
+ *  - onAudit failure throws and the status write does not succeed
  *  - assertTransition strict mode throws on illegal transitions
  */
 
@@ -184,7 +184,7 @@ describe('application-status-writer (PR-WF-1)', () => {
         expect(prisma.application.update).toHaveBeenCalled();
     });
 
-    test('onAudit failure does NOT throw (best-effort)', async () => {
+    test('onAudit failure throws (fail-closed)', async () => {
         const onAudit = async () => { throw new Error('audit DB unavailable'); };
         const { writeApplicationStatus } = loadWriter();
         await expect(
@@ -195,7 +195,7 @@ describe('application-status-writer (PR-WF-1)', () => {
                 actorId: 'user-7',
                 onAudit,
             }),
-        ).resolves.toBeDefined();
+        ).rejects.toThrow(/audit DB unavailable/);
     });
 
     test('assertTransition strict mode throws on illegal transition', async () => {

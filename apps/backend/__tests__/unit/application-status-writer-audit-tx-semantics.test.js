@@ -23,9 +23,9 @@
  *
  * Not claimed here: this is still a model, not Postgres. Clause (2)/(4) of
  * INVARIANT A0 (design-decision.md §4) stay integration-only. What this file
- * pins is that the WRITER issues the statement sequence that survives a real
- * 25P02, and that its fail-open promise means "the business write commits",
- * not merely "no exception reached the caller".
+ * pins is that the WRITER issues the statement sequence the current
+ * fail-closed contract requires: a failed audit INSERT rolls the status
+ * write back with the surrounding transaction.
  */
 
 'use strict';
@@ -408,43 +408,39 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
 
     // ------------------------------------------------------------------- F1
 
-    test('[F1] audit INSERT failure inside a CALLER tx must not cost the business write', async () => {
+    test('[F1] audit INSERT failure inside a CALLER tx rolls the business write back', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
         db.failAuditInsertWith = Object.assign(new Error('P2002 sequenceNumber'), { code: 'P2002' });
 
-        await db.client.$transaction(async (tx) => {
+        await expect(db.client.$transaction(async (tx) => {
             await writeApplicationStatus(baseArgs(tx));
-        });
+        })).rejects.toThrow('P2002 sequenceNumber');
 
-        // fail-OPEN means the status write COMMITS without an audit row —
-        // not "the writer returned quietly while the tx died".
-        expect(db.committed.status).toBe('PENDING_DOC_FEE');
-        expect(db.committed.version).toBe(2);
+        expect(db.committed.status).toBe('SUBMITTED');
+        expect(db.committed.version).toBe(1);
         expect(db.transitionRows()).toHaveLength(0);
-        expect(db.statements).toContain('COMMIT');
-        expect(db.statements).not.toContain('COMMIT -> silently ROLLBACK (tx was aborted)');
-        expect(warnSpy).toHaveBeenCalled();
+        expect(db.statements).toContain('ROLLBACK');
+        expect(db.statements).not.toContain('COMMIT');
     });
 
-    test('[F1] the caller can keep working in its tx after a failed emission', async () => {
+    test('[F1] a failed emission aborts the caller tx so later statements cannot commit', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
         db.failAuditInsertWith = new Error('audit backend down');
 
-        // Shape of auditor-audit-decision-handler.js:252 — the writer call is
-        // one statement among several inside the caller's transaction.
-        await db.client.$transaction(async (tx) => {
+        await expect(db.client.$transaction(async (tx) => {
             await tx.application.update({ where: { id: APP_ID }, data: { reviewerId: 'before-writer' } });
             await writeApplicationStatus(baseArgs(tx));
             await tx.application.update({ where: { id: APP_ID }, data: { updatedBy: 'after-writer' } });
-        });
+        })).rejects.toThrow('audit backend down');
 
         expect(db.committed).toMatchObject({
-            status: 'PENDING_DOC_FEE',
-            reviewerId: 'before-writer',
-            updatedBy: 'after-writer',
+            status: 'SUBMITTED',
+            version: 1,
         });
+        expect(db.committed.reviewerId).toBeUndefined();
+        expect(db.committed.updatedBy).toBeUndefined();
     });
 
     test('[R2] APPROVED is audit-required: a failed emission throws and the caller tx commits nothing', async () => {
@@ -504,59 +500,44 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
 
     // ------------------------------------------------------------------- F5
 
-    // ── BACKLOG-FOUND.md:81 — the CALLER-OWNED emitter had no fence ──────────
-    //
-    // The default emitter has been fenced since F1. `onAudit` — the callback a
-    // caller supplies so the audit row joins ITS transaction — was not. Its
-    // try/catch swallows the JavaScript error, which reads like safety and is
-    // not: when the callback's INSERT fails inside the caller's tx, Postgres has
-    // already marked that tx ABORTED (25P02). Catching the exception does not
-    // un-abort it. Every later statement raises, and the caller's COMMIT is
-    // answered with a silent ROLLBACK — the business write is destroyed while
-    // the writer reports success.
-    //
-    // Same class as F1, same fix: the emission runs behind a SAVEPOINT.
-    test('[B81] a failing caller-owned onAudit must not cost the business write', async () => {
+    test('[B81] a failing caller-owned onAudit rolls the business write back', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
 
-        // The INSERT must really fail, or the tx is never poisoned and this case
-        // passes for the wrong reason — the exact F2 trap this file was written
-        // about ("did not throw" is not "the business write survived").
         db.failAuditInsertWith = Object.assign(new Error('P2002 sequenceNumber'), { code: 'P2002' });
 
-        await db.client.$transaction(async (tx) => {
+        await expect(db.client.$transaction(async (tx) => {
             await writeApplicationStatus(baseArgs(tx, {
-                // The shape a caller supplies: the row joins the caller's tx, so
-                // its failure poisons that tx rather than some private one.
                 onAudit: async (payload) => {
+                    // eslint-disable-next-line gacp/no-direct-audit-or-notification-write
                     await tx.auditLog.create({ data: { action: payload.event } });
                 },
             }));
-        });
+        })).rejects.toThrow('P2002 sequenceNumber');
 
-        expect(db.committed.status).toBe('PENDING_DOC_FEE');
-        expect(db.committed.version).toBe(2);
-        expect(db.statements).toContain('COMMIT');
-        expect(db.statements).not.toContain('COMMIT -> silently ROLLBACK (tx was aborted)');
+        expect(db.committed.status).toBe('SUBMITTED');
+        expect(db.committed.version).toBe(1);
+        expect(db.statements).toContain('ROLLBACK');
+        expect(db.statements).not.toContain('COMMIT');
     });
 
-    test('[B81] the caller can keep working in its tx after its own onAudit failed', async () => {
+    test('[B81] a failed caller-owned onAudit aborts the caller tx', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
         db.failAuditInsertWith = new Error('audit backend down');
 
-        await db.client.$transaction(async (tx) => {
+        await expect(db.client.$transaction(async (tx) => {
             await writeApplicationStatus(baseArgs(tx, {
                 onAudit: async (payload) => {
+                    // eslint-disable-next-line gacp/no-direct-audit-or-notification-write
                     await tx.auditLog.create({ data: { action: payload.event } });
                 },
             }));
-            // If the emission poisoned the tx this statement raises 25P02.
             await tx.application.update({ where: { id: APP_ID }, data: { updatedBy: 'after-writer' } });
-        });
+        })).rejects.toThrow('audit backend down');
 
-        expect(db.committed).toMatchObject({ status: 'PENDING_DOC_FEE', updatedBy: 'after-writer' });
+        expect(db.committed.status).toBe('SUBMITTED');
+        expect(db.committed.updatedBy).toBeUndefined();
     });
 
     test('[B81] a successful onAudit leaves no orphan savepoint behind', async () => {
@@ -565,7 +546,10 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
 
         await db.client.$transaction(async (tx) => {
             await writeApplicationStatus(baseArgs(tx, {
-                onAudit: async (payload) => { await tx.auditLog.create({ data: { action: payload.event } }); },
+                onAudit: async (payload) => {
+                    // eslint-disable-next-line gacp/no-direct-audit-or-notification-write
+                    await tx.auditLog.create({ data: { action: payload.event } });
+                },
             }));
         });
 
@@ -574,30 +558,21 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
         expect(opened).toBe(closed);
     });
 
-    test('[F5] bare client + failing emission: the internal tx is unwound and the UPDATE re-applied EXACTLY once in a fresh tx', async () => {
+    test('[F5] bare client + failing emission: the internal tx rolls back and the status stays put', async () => {
         const { writeApplicationStatus } = loadWriter();
         const db = makeFakeDb();
         db.failAuditInsertWith = new Error('P2002 sequenceNumber');
 
-        const updated = await writeApplicationStatus(baseArgs(db.client));
+        await expect(writeApplicationStatus(baseArgs(db.client))).rejects.toThrow('P2002 sequenceNumber');
 
-        expect(updated).toMatchObject({ id: APP_ID, status: 'PENDING_DOC_FEE' });
-        expect(db.committed.status).toBe('PENDING_DOC_FEE');
-        // version 1 → 2. THREE would mean the rolled-back tx UPDATE also stuck
-        // (i.e. "applied twice"), which the old $transaction stub could not see.
-        expect(db.committed.version).toBe(2);
+        expect(db.committed.status).toBe('SUBMITTED');
+        expect(db.committed.version).toBe(1);
         expect(db.auditRows).toHaveLength(0);
-        // The re-apply opens a FRESH transaction (L3: it takes the refunded-cancelled
-        // row lock too), so the UPDATE runs twice inside a tx and never in autocommit.
-        expect(db.statements.filter((s) => s === 'tx:UPDATE application')).toHaveLength(2);
+        expect(db.statements.filter((s) => s === 'tx:UPDATE application')).toHaveLength(1);
         expect(db.statements.filter((s) => s === 'autocommit:UPDATE application')).toHaveLength(0);
-        // The internal tx is ABORTED on purpose (the writer throws out of its
-        // own callback) — it must never be allowed to reach a COMMIT while
-        // poisoned, which is where a silent rollback would hide. Only the
-        // re-apply transaction, opened after that ROLLBACK, commits.
         const order = db.statements.filter((s) => ['BEGIN', 'tx:UPDATE application', 'ROLLBACK', 'COMMIT'].includes(s));
-        expect(order).toEqual(['BEGIN', 'tx:UPDATE application', 'ROLLBACK', 'BEGIN', 'tx:UPDATE application', 'COMMIT']);
-        expect(db.statements).not.toContain('COMMIT -> silently ROLLBACK (tx was aborted)');
+        expect(order).toEqual(['BEGIN', 'tx:UPDATE application', 'ROLLBACK']);
+        expect(db.statements).not.toContain('COMMIT');
     });
 
     test('[F5] bare client happy path: UPDATE and audit row land in the SAME commit, version +1', async () => {
@@ -680,6 +655,7 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
                     fromStatus: 'AUDIT_PASSED',
                     toStatus: 'APPROVED', actorRole: 'certificate_approver',
                     onAudit: async (payload) => {
+                        // eslint-disable-next-line gacp/no-direct-audit-or-notification-write
                         await tx.auditLog.create({ data: { action: payload.event } });
                     },
                 })),
@@ -706,6 +682,7 @@ describe('application-status-writer — tx semantics on a stateful fake Postgres
                     fromStatus: 'AUDIT_PASSED',
                     toStatus: 'APPROVED', actorRole: 'certificate_approver',
                     onAudit: async (payload) => {
+                        // eslint-disable-next-line gacp/no-direct-audit-or-notification-write
                         await tx.auditLog.create({ data: { action: payload.event } });
                     },
                 })),
