@@ -16,6 +16,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const mockGet = jest.fn();
 jest.mock('@/lib/api/api-client', () => ({ api: { get: (...a: unknown[]) => mockGet(...a) } }));
 
+import { resolveMapViewerUrl } from '@/lib/config/map-tiles';
 import ApplicationDetailDialog from '../application-detail-dialog';
 
 describe('the dispatcher application detail', () => {
@@ -46,6 +47,12 @@ describe('the dispatcher application detail', () => {
         expect(text).toContain('งวดที่ 1 ชำระแล้ว · งวดที่ 2 ชำระแล้ว');
         expect(text).toContain('ผู้ตรวจเอกสาร หนึ่ง');
         expect(container.innerHTML).not.toContain('/provider/applications/');
-        expect(container.innerHTML).not.toContain('google.com/maps');
+        const mapAnchor = Array.from(container.querySelectorAll('a')).find((node) => (node.textContent || '').includes('เปิดแผนที่'));
+        const expectedMapUrl = resolveMapViewerUrl(18.7883, 98.9853);
+        if (expectedMapUrl) {
+            expect(mapAnchor?.getAttribute('href')).toBe(expectedMapUrl);
+        } else {
+            expect(mapAnchor).toBeUndefined();
+        }
     });
 });
