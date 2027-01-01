@@ -15,7 +15,7 @@ const t = dlg.locator('input[type=time]'); if (await t.count()) await t.first().
 const pick = dlg.getByText('เลือกผู้ตรวจพื้นที่...').first();
 if (await pick.isVisible().catch(() => false)) { await pick.click(); await page.waitForTimeout(800); await page.getByRole('option', { name: /ทดสอบ ผู้ตรวจแปลง/ }).or(page.getByText(/ทดสอบ ผู้ตรวจแปลง/)).last().click(); }
 const dur = dlg.locator('input[type=number]'); if (await dur.count()) await dur.first().fill('120');
-const loc = dlg.locator('input[placeholder="ลิงก์แผนที่ของพื้นที่"]'); if (await loc.count()) await loc.first().fill('https://maps.google.com/?q=13.8621,100.5144');
+const loc = dlg.locator('input[placeholder="ลิงก์แผนที่ของพื้นที่"]'); if (await loc.count()) await loc.first().fill('https://maps.gacpth.com/?lat=13.8621&lng=100.5144');
 const locText = dlg.locator('input[name*=location], textarea[name*=location], input[placeholder="ที่ตั้งพื้นที่"]'); if (await locText.count()) await locText.first().fill('แปลงทดสอบ-A8 นนทบุรี');
 await h.shot(page, nm('filled'), { settle: 500 });
 const r = page.waitForResponse((x) => /audits\/schedules|schedule/.test(x.url()) && x.request().method() === 'POST', { timeout: 60000 });
