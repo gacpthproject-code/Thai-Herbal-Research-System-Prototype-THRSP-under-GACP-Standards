@@ -14,7 +14,7 @@ const WRAPPERS = [
 
 describe.each(WRAPPERS)('%s', (file) => {
     const source = readFileSync(file, 'utf8');
-    const wrapper = source.slice(0, source.indexOf('dangerouslySetInnerHTML={{ __html: katorlor1Html }}'));
+    const wrapper = source.slice(0, source.indexOf('dangerouslySetInnerHTML'));
     const className = wrapper.slice(wrapper.lastIndexOf('className="'));
 
     it('places the กทล.1 on paper in both themes', () => {

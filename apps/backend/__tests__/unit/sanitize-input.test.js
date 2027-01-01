@@ -51,6 +51,13 @@ describe('an attack string is recorded, not edited', () => {
         expect(detections.map((d) => d.type)).toContain(type);
     });
 
+    it('flags a script opener only when a later > closes the tag', () => {
+        expect(inspect('<script>alert(1)</script>').detections.map((d) => d.type)).toContain('XSS');
+        expect(inspect('<SCRIPT src=x>').detections.map((d) => d.type)).toContain('XSS');
+        expect(inspect('<script').detections.map((d) => d.type)).not.toContain('XSS');
+        expect(inspect('plain text').detections.map((d) => d.type)).not.toContain('XSS');
+    });
+
     it.each(CASES)('%s reaches storage byte-identical', (_name, input) => {
         expect(inspect(input).out).toBe(input);
     });

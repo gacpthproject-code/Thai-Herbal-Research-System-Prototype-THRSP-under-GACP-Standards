@@ -82,7 +82,13 @@ function regexCheck(re) {
 const SCRIPT_WORD = /<script\b/i;
 function hasScriptOpenTag(value) {
     const found = SCRIPT_WORD.exec(value);
-    return found !== null && value.indexOf('>', found.index + '<script'.length) !== -1;
+    if (found === null) {
+        return false;
+    }
+    // The matched token is "<script" (any ASCII case) and contains no ">".
+    // Search after that token so a later closer still counts, matching the old
+    // `'<script'.length` offset without concatenating a script-tag string.
+    return value.indexOf('>', found.index + found[0].length) !== -1;
 }
 
 // `on\w+\s*=`: "on", at least one more word character, then optional
