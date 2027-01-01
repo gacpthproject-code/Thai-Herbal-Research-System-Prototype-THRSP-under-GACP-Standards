@@ -411,19 +411,28 @@ export const AuditService = {
             startedAt?: string;
             savedAnswers?: Array<{ itemId: string; response: 'PASS' | 'FAIL' | 'NA'; notes?: string | null; photoIds?: string[] }>;
         }>(`/audit/onsite/application/${encodeURIComponent(applicationId)}/context`);
-        if (res.success && res.data?.savedAnswers) {
-            const mapped = res.data.savedAnswers.map((s) => {
-                const entry: { itemId: string; answer: ChecklistAnswer; notes?: string; photoIds?: string[] } = {
-                    itemId: s.itemId,
-                    answer: responseToAnswer[s.response],
-                    photoIds: s.photoIds ?? [],
-                };
-                if (s.notes) entry.notes = s.notes;
-                return entry;
-            });
-            return { ...res, data: { ...res.data, savedAnswers: mapped } };
+        if (!res.success || !res.data) {
+            return {
+                success: res.success,
+                ...(res.error !== undefined ? { error: res.error } : {}),
+                ...(res.message !== undefined ? { message: res.message } : {}),
+                ...(res.code !== undefined ? { code: res.code } : {}),
+            };
         }
-        return res as ApiResponse<any>;
+        const { savedAnswers, ...context } = res.data;
+        if (!savedAnswers) {
+            return { ...res, data: context };
+        }
+        const mapped = savedAnswers.map((s) => {
+            const entry: { itemId: string; answer: ChecklistAnswer; notes?: string; photoIds?: string[] } = {
+                itemId: s.itemId,
+                answer: responseToAnswer[s.response],
+                photoIds: s.photoIds ?? [],
+            };
+            if (s.notes) entry.notes = s.notes;
+            return entry;
+        });
+        return { ...res, data: { ...context, savedAnswers: mapped } };
     },
 };
 

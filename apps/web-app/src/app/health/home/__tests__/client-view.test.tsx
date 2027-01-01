@@ -42,10 +42,6 @@ function pending(): Promise<unknown> {
   return new Promise(() => undefined);
 }
 
-function daysFromNow(days: number): string {
-  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-}
-
 describe('/health/home — tile launcher composition', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;

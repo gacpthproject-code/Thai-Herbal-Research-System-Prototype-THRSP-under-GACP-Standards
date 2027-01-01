@@ -63,9 +63,9 @@ export function SignedImage({
     }
 
     return (
-        // eslint-disable-next-line @next/next/no-img-element -- uploaded files come
-        // from many storage backends (local disk, MinIO presign); next/image would
-        // need every host enumerated in remotePatterns. Kept backend-agnostic.
+        // Signed URLs come from local disk or MinIO presign; next/image would
+        // need every host enumerated in remotePatterns.
+        // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={alt} className={className} data-testid={testId} />
     );
 }

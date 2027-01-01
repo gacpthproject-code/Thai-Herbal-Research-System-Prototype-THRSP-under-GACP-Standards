@@ -135,7 +135,6 @@ function routeApi({
   });
 }
 
-const callsTo = (predicate: (p: string) => boolean) => mockApiGet.mock.calls.filter(([p]) => predicate(p)).length;
 const quotationCalls = () => mockApiGet.mock.calls.map(([p]) => p).filter((p) => p.endsWith('/quotations'));
 
 async function flushAsync(rounds = 10): Promise<void> {
@@ -180,11 +179,6 @@ describe('/health/payments — applicant receipt, application number, workspace 
     });
     await flushAsync();
     return container;
-  }
-
-  async function rerender() {
-    await act(async () => { root!.render(<HealthPaymentsPage />); });
-    await flushAsync();
   }
 
   async function openDetail(c: HTMLElement) {

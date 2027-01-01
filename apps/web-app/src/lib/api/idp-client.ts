@@ -83,7 +83,6 @@ function warnIfBackendOriginMisconfigured(): void {
     const hostname = window.location.hostname;
     if (hostname === 'localhost' || hostname === '127.0.0.1') return;
     misconfigWarned = true;
-    // eslint-disable-next-line no-console -- intentional loud diagnostic, not app logging
     console.error(
         '[idp-client] NEXT_PUBLIC_BACKEND_ORIGIN is not set — using this page\'s own ' +
         `origin (${window.location.origin}) for ThaID/Health ID/Provider ID sign-in. ` +

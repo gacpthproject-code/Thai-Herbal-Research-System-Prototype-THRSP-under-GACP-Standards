@@ -24,7 +24,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { HEALTH_STORAGE_STATE } from './helpers/auth';
-import { healthIdentifier, NONEXISTENT_IDENTIFIER } from './helpers/seeded-credentials';
+import { NONEXISTENT_IDENTIFIER } from './helpers/seeded-credentials';
 
 /**
  * ไม่มี `HAS_CREDS` และไม่มี `test.skip` อีกแล้ว (2026-09-11)
@@ -33,8 +33,6 @@ import { healthIdentifier, NONEXISTENT_IDENTIFIER } from './helpers/seeded-crede
  * ซึ่งถูกตั้งไว้เฉพาะใน workflow กลางคืนที่ไม่รันอีกแล้ว ⇒ ข้ามตลอดกาล และขึ้นเขียว
  * ตอนนี้ค่าปริยายคือบัญชีที่ seed ไว้ · สภาพแวดล้อมที่ยังไม่ seed จะ **ล้มเหลว** ไม่ใช่ข้าม
  */
-const IDENTIFIER = healthIdentifier();
-
 // Farmer-facing GET services, harvested from src/lib/services/* (the exact
 // paths the production FE calls through the /api proxy).
 const FARMER_GET_ENDPOINTS: Array<{ path: string; label: string }> = [

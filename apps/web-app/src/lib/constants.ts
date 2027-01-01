@@ -18,12 +18,10 @@
 
 import {
   Award,
-  CreditCard,
   FileText,
   Home,
   Sprout,
   User,
-  Users,
   LayoutGrid,
   ClipboardCheck,
   Banknote,
@@ -31,7 +29,6 @@ import {
   Calendar,
   BarChart3,
   Inbox,
-  HelpCircle,
   Shield,
   Scale,
   ClipboardList,

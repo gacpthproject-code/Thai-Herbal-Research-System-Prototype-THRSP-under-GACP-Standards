@@ -96,6 +96,7 @@ export function RefundRecordPanel({ invoice, formatCurrency, onRecorded, onCance
     const option = (value: RefundKind, title: string, detail: string) => (
         <label
             htmlFor={`refund-kind-${value}`}
+            aria-label={`${title}. ${detail}`}
             className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${kind === value ? 'border-primary bg-primary/5' : 'border-border/50'}`}
         >
             <input

@@ -70,17 +70,6 @@ const DETAIL = {
     updatedAt: '2026-10-01T03:00:00.000Z',
 };
 
-/** Phase 1 of a two-type application: 2 × 6,420. */
-const PHASE1_INVOICE = {
-    id: 'inv-p1',
-    invoiceNumber: 'INV-PRD-2569-000201',
-    applicationId: 'app-2types',
-    serviceType: 'CERTIFICATION_CHECKOUT_M1',
-    totalAmount: '12840.00',
-    status: 'paid',
-    createdAt: '2026-10-01T03:00:00.000Z',
-};
-
 function route(map: Record<string, Envelope>) {
     mockGet.mockImplementation(async (path: string) => {
         for (const [needle, answer] of Object.entries(map)) {
@@ -116,13 +105,6 @@ async function mount(): Promise<HTMLElement> {
     }
     return container;
 }
-
-function rowText(el: HTMLElement, label: string): string {
-    const rows = Array.from(el.querySelectorAll('div')).filter((d) =>
-        /rounded-xl border p-3/.test(d.className) && (d.textContent || '').includes(label));
-    return (rows[0]?.textContent || '').replace(/\s+/g, ' ');
-}
-
 
 // The server sends renewalPriceEstimate for every renewal (round 4/5): 2 types × 42,800.
 const RENEWAL_DETAIL = { ...DETAIL, status: 'PENDING_AUDIT_FEE', phase1Status: null, phase1PaidAt: null, isRenewal: true, cultivationScopeCount: 2, renewalPriceEstimate: 85600 };
