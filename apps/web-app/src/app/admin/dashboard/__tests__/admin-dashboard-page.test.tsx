@@ -103,4 +103,25 @@ describe('/admin/dashboard RSC page', () => {
     });
     await expect(AdminDashboardPage()).rejects.toThrow('REDIRECT:/auth/provider/login');
   });
+
+  it('shows the original connection error when the backend is unreachable', async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+      if (String(url).includes('/auth/provider/me')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: { canonicalRole: 'system_admin_dtam', role: 'system_admin_dtam' } }),
+        };
+      }
+      throw new Error('network error');
+    });
+
+    const ui = await AdminDashboardPage();
+    act(() => {
+      root!.render(ui);
+    });
+
+    expect(container!.textContent).toContain('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+    expect(container!.textContent).not.toContain('network error');
+  });
 });

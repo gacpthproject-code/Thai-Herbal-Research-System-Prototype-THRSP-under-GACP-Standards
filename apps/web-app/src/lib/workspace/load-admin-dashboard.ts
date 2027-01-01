@@ -74,9 +74,8 @@ async function backendGet(path: string, token: string): Promise<{ ok: boolean; b
     });
     const body = await response.json().catch(() => null);
     return { ok: response.ok, body };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'network error';
-    return { ok: false, body: { success: false, error: message } };
+  } catch {
+    return { ok: false, body: { success: false, error: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้' } };
   } finally {
     clearTimeout(timer);
   }
